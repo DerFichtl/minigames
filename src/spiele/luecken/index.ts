@@ -5,9 +5,9 @@ import { ansichtNeueBahn, ansichtSchritt, neueAnsicht, symbol, zeichnen } from '
 export const luecken: MiniSpiel = {
   id: 'luecken',
   titel: 'Lücken stopfen',
-  regel: 'Schließ die Lücken und räum Hindernisse weg, bevor der Balken kommt.',
+  regel: 'Mach die Bahn frei, bevor der Balken ankommt.',
   eingaben: ['aktion', 'zeiger'],
-  steuerung: 'Leertaste: nächste Stelle · Stelle anklicken',
+  steuerung: 'Leertaste oder Stelle anklicken',
   sterne: STERNE,
   symbol,
   neu(k): Runde {

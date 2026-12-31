@@ -162,17 +162,18 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
 
 /** Symbol für Titel-Tafel und Map: Bahn mit Deckel und Hindernis, Balken davor (etwa 80 × 80) */
 export function symbol(g: Grafik): void {
-  g.fillStyle = PALETTE.tiefe;
-  kasten(g, -44, 8, 40, 20, 4);
-  kasten(g, 16, 8, 28, 20, 4);
+  // Bahn mit Lücke (Deckel offen) und Hindernis, Balken kommt von links
+  g.fillStyle = PALETTE.linie;
+  kasten(g, -46, 10, 42, 20, 4);
+  kasten(g, 16, 10, 30, 20, 4);
   g.fillStyle = PALETTE.spieler;
-  kasten(g, -44, 12, 28, 12, 4);
+  kasten(g, -46, 14, 30, 12, 4);
   g.save();
-  g.translate(-4, 8);
+  g.translate(-4, 10);
   g.rotate(-Math.PI * 0.62);
   g.fillStyle = PALETTE.hell;
   kasten(g, 0, 0, 20, 20, 4);
   g.restore();
   g.fillStyle = PALETTE.gefahr;
-  kasten(g, 20, -16, 22, 22, 4);
+  kasten(g, 20, -14, 22, 22, 4);
 }
