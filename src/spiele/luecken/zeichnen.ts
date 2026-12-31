@@ -51,7 +51,8 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
 
   // Brücke über einer Grube: Stacheln unten, Pfeiler unter der Straße
   g.fillStyle = PALETTE.gefahr;
-  for (let sx = 30; sx <= 610; sx += 20) dreieck(g, sx, 344, 10);
+  // Grube beginnt bei x 70: links unten steht der Zuschauer
+  for (let sx = 70; sx <= 610; sx += 20) dreieck(g, sx, 344, 10);
   g.fillStyle = PALETTE.linie;
   for (let px = START_X + 40; px <= ZIEL_X; px += 120) {
     if (px - 20 > ende) break;

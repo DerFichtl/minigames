@@ -11,6 +11,7 @@ export const stapeln: MiniSpiel = {
   sterne: STERNE,
   muenzen: MUENZEN,
   steuerung: 'Leertaste oder Klick: fallen lassen',
+  zuschauer: { x: 44, y: 352 },
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall.bereich(WAGEN_MIN, WAGEN_MAX), k.zufall.chance(0.5) ? 1 : -1);
@@ -43,11 +44,13 @@ export const stapeln: MiniSpiel = {
                 if (z.perfekt <= MUENZEN) k.muenze(x.x, x.y - BLOCK_H - 30);
                 fx.welle(x.x, x.y - BLOCK_H / 2, 'gold', 70);
                 fx.blitz('gold', 0.08);
+                k.zuschauer?.jubeln();
                 k.ton.spielen('perfekt');
               } else k.ton.spielen('treffer', 1 + z.gelandet * 0.04);
               break;
             }
             case 'fehlwurf':
+              k.zuschauer?.aergern();
               fx.splitter(x.x, x.y - 4, 'gefahr', { anzahl: 16, tempo: 260 });
               fx.funken(x.x, x.y - 4, 'gefahr', { anzahl: 8 });
               fx.welle(x.x, x.y - 4, 'gefahr', 50, 0.35);

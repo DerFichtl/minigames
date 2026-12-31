@@ -10,6 +10,7 @@ export const stopp: MiniSpiel = {
   eingaben: ['aktion'],
   sterne: STERNE,
   steuerung: 'Leertaste oder Klick: anhalten',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);
@@ -32,6 +33,7 @@ export const stopp: MiniSpiel = {
                 fx.welle(x.x, x.y, 'gefahr', 46, 0.35);
                 fx.popup(x.x, x.y - BLOCK / 2 - 14, 'minus', 'gefahr');
                 fx.wackler(2);
+                k.zuschauer?.aergern();
                 k.ton.spielen('fehler');
               } else {
                 // Bremsfunken nach oben und unten aus der Schiene
@@ -42,12 +44,14 @@ export const stopp: MiniSpiel = {
                 if (x.ergebnis === 'perfekt') {
                   fx.welle(x.x, ZONE_Y, 'gold', 70);
                   fx.blitz('gold', 0.08);
+                  k.zuschauer?.jubeln();
                   k.ton.spielen('perfekt');
                 } else k.ton.spielen('treffer', 1 + x.spalte * 0.12);
               }
               break;
             }
             case 'zeit':
+              k.zuschauer?.aergern();
               for (const s of x.spalten) {
                 const b = z.bloecke[s];
                 fx.splitter(SPALTEN[s], b.y, 'gefahr', { anzahl: 12, tempo: 220 });

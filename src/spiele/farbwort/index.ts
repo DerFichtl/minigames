@@ -10,6 +10,7 @@ export const farbwort: MiniSpiel = {
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
   steuerung: 'Klick · Tasten 1–4 · ← → + Leertaste',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const r = k.zufall;
@@ -41,6 +42,7 @@ export const farbwort: MiniSpiel = {
               fx.popup(m.x, m.y - 56, x.schnell ? 'stern' : 'plus', x.schnell ? 'gold' : 'hell');
               if (x.schnell) {
                 fx.blitz('gold', 0.06);
+                k.zuschauer?.jubeln();
                 k.ton.spielen('perfekt', 1 + z.richtigAnz * 0.03);
               } else k.ton.spielen('treffer', 1 + z.richtigAnz * 0.03);
               break;
@@ -48,6 +50,7 @@ export const farbwort: MiniSpiel = {
             case 'falsch': {
               const m = feldMitte(x.feld);
               a.wackeln[x.feld].stoss(16);
+              k.zuschauer?.aergern();
               fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
               fx.popup(m.x, m.y - 56, 'minus', 'gefahr');
               fx.wackler(1);
@@ -55,6 +58,7 @@ export const farbwort: MiniSpiel = {
               break;
             }
             case 'zeit':
+              k.zuschauer?.aergern();
               fx.popup(VORLAGE.x, VORLAGE.y - 84, 'minus', 'gefahr');
               fx.wackler(1);
               k.ton.spielen('fehler');

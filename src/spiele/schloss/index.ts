@@ -9,6 +9,7 @@ export const schloss: MiniSpiel = {
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
   steuerung: '↑ ↓ verstellen · ← → wählen · Klick',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const r = k.zufall;
@@ -32,6 +33,7 @@ export const schloss: MiniSpiel = {
                 fx.funken(px, py, ['gut', 'hell'], { anzahl: 8, tempo: 180, winkel: -Math.PI / 2, streuung: 1.2 });
                 k.ton.spielen('treffer', 0.9 + x.stufe * 0.08);
               } else if (x.fehlgriff) {
+                k.zuschauer?.aergern();
                 fx.staub(px, py, 'gefahr', { anzahl: 6, tempo: 90, streuung: Math.PI });
                 k.ton.spielen('fehler', 1.2);
               } else k.ton.spielen('klick', 0.8 + x.stufe * 0.1);
@@ -46,6 +48,7 @@ export const schloss: MiniSpiel = {
               fx.funken(mx, SCHACHT_O - 40, x.sauber ? ['gold', 'hell'] : ['gut', 'hell'], { anzahl: 22, tempo: 320, streuung: Math.PI });
               fx.popup(mx, SCHACHT_O - 56, x.sauber ? 'stern' : 'plus', x.sauber ? 'gold' : 'hell');
               fx.wackler(1);
+              k.zuschauer?.jubeln();
               if (x.sauber) {
                 fx.blitz('gold', 0.08);
                 k.ton.spielen('perfekt');

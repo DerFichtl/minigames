@@ -9,6 +9,7 @@ export const fangmich: MiniSpiel = {
   eingaben: ['zeiger', 'richtung'],
   sterne: STERNE,
   steuerung: 'Klick · Pfeile/WASD + Leertaste',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const r = k.zufall;
@@ -33,6 +34,7 @@ export const fangmich: MiniSpiel = {
               fx.wackler(1);
               if (x.schnell) {
                 fx.blitz('gold', 0.08);
+                k.zuschauer?.jubeln();
                 k.ton.spielen('perfekt', 1 + Math.min(x.nr, 20) * 0.02);
               } else k.ton.spielen('treffer', 1 + Math.min(x.nr, 20) * 0.03);
               break;
@@ -40,6 +42,7 @@ export const fangmich: MiniSpiel = {
               a.spur.length = 0;
               break;
             case 'daneben':
+              k.zuschauer?.aergern();
               fx.welle(x.x, x.y, 'gefahr', 30, 0.3);
               fx.staub(x.x, x.y, 'gefahr', { anzahl: 6, tempo: 90, streuung: Math.PI });
               fx.popup(x.x, x.y - 28, 'minus', 'gefahr');

@@ -32,7 +32,10 @@ export function tastaturLauf(seed: number, reaktion = 0.15): { z: Zustand; ev: E
     const dx = z.block.x - z.kreuz.x;
     const dy = z.block.y - z.kreuz.y;
     e.richtung = { x: Math.abs(dx) > 8 ? Math.sign(dx) : 0, y: Math.abs(dy) > 8 ? Math.sign(dy) : 0 };
-    drauf = trifft(z, z.kreuz.x, z.kreuz.y) && z.alter >= ERSCHEINEN ? drauf + DT : 0;
+    // Lage im nächsten Schritt (der Block bewegt sich weiter, bevor gefangen wird)
+    const nx = z.kreuz.x - z.block.vx * DT;
+    const ny = z.kreuz.y - z.block.vy * DT;
+    drauf = trifft(z, nx, ny) && trifft(z, z.kreuz.x, z.kreuz.y) && z.alter >= ERSCHEINEN ? drauf + DT : 0;
     if (drauf >= reaktion) e.aktion = true;
     ev.push(...schritt(z, DT, e, r));
   }

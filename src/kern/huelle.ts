@@ -3,6 +3,7 @@ import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen, MUENZ_ZAEHLE
 import { type Eingabe, leereEingabe } from './eingabe';
 import { farbe, type Farbe, PALETTE } from './palette';
 import { FigurBewegung, type Stimmung, zeichneBewegteFigur } from './figur';
+import { Zuschauer } from './zuschauer';
 import { kasten, muenze, stern } from './formen';
 import type { MiniSpiel, Runde } from './spiel';
 import { DT } from './schleife';
@@ -250,6 +251,8 @@ export class Huelle {
   private tafelFeder = new Feder(0, 260, 16);
   /** Spielfigur auf der Ende-Tafel */
   private endeFigur = new FigurBewegung();
+  /** Zuschauer am Rand (nur Spiele mit `zuschauer`) */
+  zuschauer: Zuschauer | null = null;
   private hinweis = { text: '', zeit: 0 };
   private autoZufall = neuerZufall(4242);
   /** Spielzeit der letzten Runde in Sekunden */
@@ -273,7 +276,9 @@ export class Huelle {
     this.rundenDauer = 0;
     this.endeWartet = -1;
     this.gesammelt = 0;
+    this.zuschauer = this.spiel.zuschauer ? new Zuschauer(this.spiel.zuschauer) : null;
     return this.spiel.neu({
+      zuschauer: this.zuschauer ?? undefined,
       zufall: neuerZufall(startwert),
       effekte: this.effekte,
       ton: this.ton,
@@ -372,6 +377,7 @@ export class Huelle {
         if (this.endeWartet < 0) this.rundenDauer += DT;
         this.runde.schritt(DT, this.endeWartet >= 0 ? leereEingabe() : ein);
         this.effekte.schritt(DT);
+        this.zuschauer?.schritt(DT);
         if (this.endeWartet >= 0) {
           this.endeWartet -= DT;
           if (this.endeWartet <= 0) this.rundeBeenden();
@@ -380,6 +386,7 @@ export class Huelle {
       }
       case 'ende': {
         this.effekte.schritt(DT);
+        this.zuschauer?.schritt(DT);
         this.endeFigur.schritt(DT);
         this.tafelFeder.schritt(DT);
         this.sterneZeit += DT * (this.o.effekte ? 2.5 : 100);
@@ -428,6 +435,7 @@ export class Huelle {
     this.effekte.weltBeginnen(g);
     this.runde.zeichnen(g);
     this.effekte.weltBeenden(g);
+    this.zuschauer?.zeichnen(g);
 
     if (this.phase === 'spiel' || this.phase === 'pause') {
       const a = this.runde.anzeige();
@@ -495,6 +503,7 @@ export class Huelle {
       gesammelt: this.gesammelt,
       stand: this.stand,
       spiel: this.runde.info?.() ?? null,
+      zuschauer: this.zuschauer ? { x: this.zuschauer.x, y: this.zuschauer.y, jubel: this.zuschauer.jubelAnzahl, aerger: this.zuschauer.aergerAnzahl } : null,
     };
   }
 }

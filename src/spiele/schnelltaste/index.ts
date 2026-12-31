@@ -19,6 +19,7 @@ export const schnelltaste: MiniSpiel = {
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
   steuerung: 'Pfeile/WASD oder Feld anklicken',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);
@@ -64,6 +65,7 @@ export const schnelltaste: MiniSpiel = {
                 if (r.art === 'schnell') {
                   fx.welle(MITTE.x, MITTE.y, 'gold', 80);
                   fx.blitz('gold', 0.08);
+                  k.zuschauer?.jubeln();
                   k.ton.spielen('perfekt');
                 } else k.ton.spielen('treffer', r.art === 'gut' ? 1.15 : 1);
                 fx.wackler(1);
@@ -72,6 +74,7 @@ export const schnelltaste: MiniSpiel = {
                 fx.welle(MITTE.x, MITTE.y, 'gefahr', 60, 0.35);
                 fx.popup(MITTE.x, MITTE.y - 70, 'minus', 'gefahr');
                 fx.wackler(2);
+                k.zuschauer?.aergern();
                 k.ton.spielen('fehler');
               }
               demoReaktion = k.zufall.bereich(0.3, 0.6);

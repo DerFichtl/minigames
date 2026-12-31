@@ -8,6 +8,7 @@ export const anders: MiniSpiel = {
   regel: 'Finde schnell die eine Form, die anders ist.',
   eingaben: ['richtung', 'zeiger'],
   steuerung: 'Klick · Pfeile/WASD + Leertaste',
+  zuschauer: { x: 24, y: 344 },
   sterne: STERNE,
   symbol,
   neu(k): Runde {
@@ -41,17 +42,22 @@ export const anders: MiniSpiel = {
               fx.welle(o!.x, o!.y, x.punkte >= 3 ? 'gold' : 'gut', 70);
               fx.funken(o!.x, o!.y, [x.punkte >= 3 ? 'gold' : 'gut', 'hell'], { anzahl: 14, tempo: 260 });
               fx.popup(o!.x, o!.y - 40, x.punkte >= 3 ? 'stern' : 'plus', x.punkte >= 3 ? 'gold' : 'hell');
-              if (x.punkte >= 3) fx.blitz('gold', 0.08);
+              if (x.punkte >= 3) {
+                fx.blitz('gold', 0.08);
+                k.zuschauer?.jubeln();
+              }
               fx.wackler(1);
               k.ton.spielen(x.punkte >= 3 ? 'perfekt' : 'treffer');
               demoReaktion = k.zufall.bereich(0.6, 1.4);
               break;
             case 'falsch':
+              k.zuschauer?.aergern();
               a.wackeln.set(x.i, 1);
               fx.popup(o!.x, o!.y - 36, 'minus', 'gefahr');
               k.ton.spielen('fehler', 1.3);
               break;
             case 'verpasst':
+              k.zuschauer?.aergern();
               fx.welle(o!.x, o!.y, 'gefahr', 60, 0.4);
               fx.wackler(2);
               k.ton.spielen('fehler');

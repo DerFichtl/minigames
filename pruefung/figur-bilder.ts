@@ -1,7 +1,8 @@
 /**
  * Bilder der gemeinsamen Spielfigur (deviceScaleFactor 2) nach bilder/: `npx tsx pruefung/figur-bilder.ts`
  * figur-bogen.png (alle Ansichten, Stimmungen, Größen, Bewegungen), figur-ende-freut/-aergert.png,
- * figur-uebersicht.png (Bogen + Springen, Ausweichen, Auffangen, Spurwechsel, Ende-Tafeln, Merken-Zuschauer).
+ * figur-uebersicht.png (Bogen + Springen, Ausweichen, Auffangen, Spurwechsel, Ende-Tafeln, Merken-Zuschauer),
+ * zuschauer.png (die 9 Spiele ohne eigene Figur mit Zuschauer).
  * Erwartet die Spielbilder aus `npm run bilder` (springen, ausweichen, auffangen, spurwechsel, merken).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -57,6 +58,29 @@ await v.setContent(`<html><body style="margin:0;background:#0E1020;font:bold 18p
   <style>figure{margin:0}img{width:640px;height:360px;display:block}figcaption{padding:6px 2px}</style></body></html>`);
 await v.waitForFunction(() => [...document.images].every((i) => i.complete));
 writeFileSync(join(ziel, 'figur-uebersicht.png'), await v.screenshot({ fullPage: true }));
+
+// Zuschauer-Bogen: die 9 Spiele ohne eigene Figur (Spielbild mit Zuschauer links/rechts unten)
+const zuschauerSpiele: [string, string][] = [
+  ['stapeln', 'Stapeln'],
+  ['stopp', 'Stopp!'],
+  ['schnelltaste', 'Schnelltaste'],
+  ['fangmich', 'Fang mich'],
+  ['klickjagd', 'Klick-Jagd'],
+  ['farbwort', 'Gleiche Farbe'],
+  ['luecken', 'Lücken stopfen'],
+  ['schloss', 'Schloss'],
+  ['anders', 'Das Andere'],
+];
+const zhtml = zuschauerSpiele
+  .filter(([id]) => existsSync(join(ziel, `${id}-spiel.png`)))
+  .map(([id, t]) => `<figure><img src="data:image/png;base64,${readFileSync(join(ziel, `${id}-spiel.png`)).toString('base64')}"><figcaption>${t}</figcaption></figure>`)
+  .join('');
+await v.setViewportSize({ width: 1000, height: 400 });
+await v.setContent(`<html><body style="margin:0;background:#0E1020;font:bold 18px sans-serif;color:#F2F4FF">
+  <div style="display:grid;grid-template-columns:repeat(3,640px);gap:16px;padding:16px">${zhtml}</div>
+  <style>figure{margin:0}img{width:640px;height:360px;display:block}figcaption{padding:6px 2px}</style></body></html>`);
+await v.waitForFunction(() => [...document.images].every((i) => i.complete));
+writeFileSync(join(ziel, 'zuschauer.png'), await v.screenshot({ fullPage: true }));
 
 await browser.close();
 await server.close();

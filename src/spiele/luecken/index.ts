@@ -8,6 +8,7 @@ export const luecken: MiniSpiel = {
   regel: 'Mach die Bahn frei, bevor der Balken ankommt.',
   eingaben: ['aktion', 'zeiger'],
   steuerung: 'Leertaste oder Stelle anklicken',
+  zuschauer: { x: 34, y: 344 },
   sterne: STERNE,
   symbol,
   neu(k): Runde {
@@ -43,6 +44,7 @@ export const luecken: MiniSpiel = {
               k.ton.spielen(x.knapp ? 'perfekt' : 'treffer', 1 + z.geloest * 0.02);
               break;
             case 'leer':
+              k.zuschauer?.aergern();
               fx.popup(x.x, x.y - 70, 'minus', 'gefahr');
               k.ton.spielen('fehler', 1.4);
               break;
@@ -51,10 +53,12 @@ export const luecken: MiniSpiel = {
               fx.splitter(mx - 20, BAHN_Y, ['spieler', 'gefahr'], { anzahl: 18, tempo: 280 });
               fx.welle(mx - 20, BAHN_Y, 'gefahr', 60, 0.35);
               fx.wackler(3);
+              k.zuschauer?.aergern();
               k.ton.spielen('fehler');
               break;
             case 'bahnFertig':
               a.kopfFeder.stoss(2);
+              if (x.sauber) k.zuschauer?.jubeln();
               if (x.sauber) {
                 fx.konfetti(560, BAHN_Y - 30, ['gold', 'spieler', 'gut', 'hell'], { anzahl: 26 });
                 fx.welle(600, BAHN_Y, 'gut', 70);

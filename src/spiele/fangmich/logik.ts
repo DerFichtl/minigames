@@ -7,7 +7,8 @@ import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
 
 /** Spielfeld (Innenkante) */
-export const FELD = { l: 20, r: 620, o: 60, u: 340 } as const;
+/** links bleibt Platz für den Zuschauer */
+export const FELD = { l: 100, r: 620, o: 60, u: 340 } as const;
 export const BLOCK = 40;
 /** Rundenzeit in Sekunden */
 export const DAUER = 20;
@@ -171,7 +172,7 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
 }
 
 /**
- * Sterne-Schwellen (1 Punkt je Fang, +1 wenn schnell): 8 / 18 / 28.
- * Ein fehlerfreier Tastatur-Spieler (Test) kommt auf 29–45, ein langsamer Maus-Spieler (1,2 s je Fang) auf 16.
+ * Sterne-Schwellen (1 Punkt je Fang, +1 wenn schnell): 8 / 18 / 25.
+ * Ein fehlerfreier Tastatur-Spieler (Test) kommt auf 25–50, ein langsamer (0,6 s) auf 10–14, ein langsamer Maus-Spieler (1,2 s je Fang) auf 16.
  */
-export const STERNE: [number, number, number] = [8, 18, 28];
+export const STERNE: [number, number, number] = [8, 18, 25];

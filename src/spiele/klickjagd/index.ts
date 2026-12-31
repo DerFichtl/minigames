@@ -9,6 +9,7 @@ export const klickjagd: MiniSpiel = {
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
   steuerung: 'Klick · Tasten 1–9 · Pfeile + Leertaste',
+  zuschauer: {},
   symbol,
   neu(k): Runde {
     const r = k.zufall;
@@ -40,6 +41,7 @@ export const klickjagd: MiniSpiel = {
               fx.popup(m.x, m.y - 34, x.schnell ? 'stern' : 'plus', x.schnell ? 'gold' : 'hell');
               if (x.schnell) {
                 fx.blitz('gold', 0.06);
+                k.zuschauer?.jubeln();
                 k.ton.spielen('perfekt', 1 + z.treffer * 0.03);
               } else k.ton.spielen('treffer', 1 + z.treffer * 0.03);
               break;
@@ -50,6 +52,7 @@ export const klickjagd: MiniSpiel = {
               k.ton.spielen('klick', 0.7);
               break;
             case 'weg':
+              k.zuschauer?.aergern();
               a.leuchten[x.feld] = { farbe: 'gefahr', zeit: 0.4 };
               fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
               fx.popup(m.x, m.y - 34, 'minus', 'gefahr');
