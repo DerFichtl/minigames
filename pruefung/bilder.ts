@@ -126,6 +126,13 @@ export const PLAENE: Record<string, BildPlan> = {
       (j?.punkte ?? 0) > (v?.punkte ?? 0) && ((j as { spiel?: { nr?: number } })?.spiel?.nr ?? 0) >= 3,
     nach: Number(process.env.NACH ?? 8),
   },
+  anders: {
+    alt: 'game6-spiel.png',
+    altName: 'game6',
+    // schnell gefunden (+3) ab Runde 7: viele Formen, Lösung springt auf
+    moment: (j, v) => sprung(3)(j, v) && ((j as { spiel?: { runde?: number } })?.spiel?.runde ?? 0) >= Number(process.env.AB_RUNDE ?? 6),
+    nach: Number(process.env.NACH ?? 4),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
