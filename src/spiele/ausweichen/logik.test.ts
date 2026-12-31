@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { LebenSim } from '../../../pruefung/leben-sim';
 import {
-  DAUER,
+  DOPPEL_AB,
+  MUENZEN,
   type Ein,
   type Ereignis,
   leer,
@@ -18,15 +20,19 @@ import {
   type Zustand,
 } from './logik';
 
-/** Spieler: weicht aus, wenn ein Stein in seiner Spur näher als `sicht` px über ihm ist; `fehler` = Anteil verpasster Reaktionen */
+/**
+ * Spieler: weicht aus, wenn ein Stein in seiner Spur näher als `sicht` px über ihm ist (bei hohem Tempo wird das knapp);
+ * `fehler` = Anteil verpasster Reaktionen. Spielt mit 3 Leben (Treffer = Leben), höchstens 300 s.
+ */
 export function lauf(seed: number, sicht = 160, fehler = 0): { z: Zustand; ev: Ereignis[]; t: number } {
   const r = neuerZufall(seed);
   const rs = neuerZufall(seed + 99);
   const z = neuerZustand();
   const ev: Ereignis[] = [];
+  const leben = new LebenSim();
   let t = 0;
   let schlaf = 0;
-  while (z.phase === 'spiel') {
+  while (!leben.aus && t < 300) {
     const e = leer();
     schlaf = Math.max(0, schlaf - DT);
     const gefahr = (s: number) =>
@@ -41,7 +47,10 @@ export function lauf(seed: number, sicht = 160, fehler = 0): { z: Zustand; ev: E
         if (frei.length && !akut(z.spur + Math.sign(frei[0] - z.spur))) e.richtungNeu = { x: Math.sign(frei[0] - z.spur), y: 0 };
       }
     }
-    ev.push(...schritt(z, DT, e, r));
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) if (x.art === 'treffer') leben.verlieren();
+    ev.push(...neu);
     t += DT;
   }
   return { z, ev, t };
@@ -68,7 +77,7 @@ describe('Ausweichen: Regeln', () => {
     expect(z.spur).toBe(2);
     expect(spurBei(600)).toBe(-1);
   });
-  it('Stein in der eigenen Spur trifft (−2, nie unter 0), dann kurz geschützt; vorbei +1', () => {
+  it('Stein in der eigenen Spur trifft (kostet ein Leben, keine Punkte), dann kurz geschützt; vorbei +1', () => {
     const r = neuerZufall(3);
     const z = neuerZustand();
     z.punkte = 5;
@@ -84,13 +93,13 @@ describe('Ausweichen: Regeln', () => {
     expect(z.treffer).toBe(1);
     // zweiter Stein fällt im Schutz durch und zählt als vorbei, ebenso der in Spur 0
     expect(z.vorbei).toBe(2);
-    expect(z.punkte).toBe(5 - 2 + 2);
+    expect(z.punkte).toBe(5 + 2);
   });
   it('Steine warten erst (Warnzeichen), nie alle drei Spuren auf einmal', () => {
     const r = neuerZufall(4);
     const z = neuerZustand();
     const runden: number[] = [];
-    while (z.phase === 'spiel') {
+    for (let i = 0; i < 60 / DT; i++) {
       const n = schritt(z, DT, leer(), r).filter((e) => e.art === 'warnung').length;
       if (n) runden.push(n);
       expect(z.steine.every((s) => s.warten <= 0 || s.y === 40)).toBe(true);
@@ -98,34 +107,61 @@ describe('Ausweichen: Regeln', () => {
     expect(Math.max(...runden)).toBeLessThanOrEqual(2);
     expect(runden.some((x) => x === 2)).toBe(true);
   });
-  it('Runde dauert 30 s, endet genau einmal; danach passiert nichts', () => {
-    const { z, ev, t } = lauf(5);
-    expect(t).toBeCloseTo(DAUER, 1);
-    expect(ev.filter((e) => e.art === 'ende')).toHaveLength(1);
-    expect(schritt(z, DT, klick(SPUREN[0]), neuerZufall(1))).toEqual([]);
-  });
   it('Tempo steigt: späte Steine fallen schneller und dichter', () => {
     const r = neuerZufall(6);
     const z = neuerZustand();
     const tempi: number[] = [];
-    while (z.phase === 'spiel') {
-      const vorher = z.steine.length;
+    for (let i = 0; i < 100 / DT; i++) {
+      const alt = new Set(z.steine);
       schritt(z, DT, leer(), r);
-      for (const s of z.steine.slice(vorher)) tempi.push(s.tempo);
+      for (const s of z.steine.filter((x) => !alt.has(x))) tempi.push(s.tempo);
     }
-    expect(tempi[tempi.length - 1]).toBeGreaterThan(tempi[0] * 1.6);
+    expect(tempi[tempi.length - 1]).toBeGreaterThan(tempi[0] * 2);
+  });
+  it('Münzen fallen in der freien Spur neben den Steinen, auf gleicher Höhe; ein guter Spieler sammelt sie ohne Treffer', () => {
+    const r = neuerZufall(7);
+    const z = neuerZustand();
+    let mitDoppel = 0;
+    for (let i = 0; i < 60 / DT; i++) {
+      // neue Steine/Münzen über die Objekte erkennen (alte werden im selben Schritt entfernt)
+      const alt = new Set<object>([...z.steine, ...z.muenzen]);
+      const ev = schritt(z, DT, leer(), r);
+      const neu = z.steine.filter((x) => !alt.has(x));
+      const nm = z.muenzen.filter((x) => !alt.has(x));
+      if (neu.length === 2 && z.zeit >= DOPPEL_AB) {
+        mitDoppel++;
+        // bei zwei Steinen: Münze in der dritten Spur, gleiche Höhe und gleiches Tempo
+        if (nm.length) {
+          expect(neu.map((x) => x.spur)).not.toContain(nm[0].spur);
+          expect(nm[0].y).toBe(neu[0].y);
+          expect(nm[0].tempo).toBe(neu[0].tempo);
+        }
+      }
+      if (neu.length === 1 && nm.length) expect(Math.abs(nm[0].spur - neu[0].spur)).toBe(1);
+      void ev;
+    }
+    expect(mitDoppel).toBeGreaterThan(5);
+    // höchstens MUENZEN je Runde; ein guter Spieler holt die meisten davon
+    expect(z.muenzenGeworfen).toBe(MUENZEN);
+    const gut = lauf(7);
+    expect(gut.z.geholt).toBeGreaterThanOrEqual(MUENZEN - 2);
+    expect(gut.z.geholt).toBeLessThanOrEqual(MUENZEN);
+  });
+  it('endlos: nichts tun verliert alle Leben in 5–20 s, ein guter Spieler spielt lange', () => {
+    const nichts = lauf(5, -999);
+    expect(nichts.t).toBeGreaterThan(5);
+    expect(nichts.t).toBeLessThan(20);
+    expect(lauf(5).t).toBeGreaterThan(55);
   });
 });
 
 describe('Ausweichen: Sterne', () => {
-  it('fehlerfrei = 3 Sterne, oft verpasst = 1–2, nichts tun = 0', () => {
+  it('1 Stern leicht, 3 Sterne für gute Spieler nach etwa 60–90 s, nichts tun = 0', () => {
     for (const s of [1, 2, 3, 4, 5]) {
-      const gut = lauf(s);
-      expect(gut.z.treffer).toBe(0);
+      expect(sterneFuer(lauf(s, 130, 0.15).z.punkte, STERNE)).toBeGreaterThanOrEqual(1);
+      const gut = lauf(s, 150, 0.015);
       expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
-      const mittel = lauf(s, 160, 0.3).z.punkte;
-      expect(sterneFuer(mittel, STERNE)).toBeGreaterThanOrEqual(1);
-      expect(sterneFuer(mittel, STERNE)).toBeLessThanOrEqual(2);
+      expect(gut.t).toBeGreaterThan(55);
       expect(sterneFuer(lauf(s, -999).z.punkte, STERNE)).toBe(0);
     }
   });

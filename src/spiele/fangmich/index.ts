@@ -18,7 +18,6 @@ export const fangmich: MiniSpiel = {
     const fx = k.effekte;
     // Demo-Spieler: klickt nach einer Reaktionszeit auf den Block, ab und zu knapp daneben
     let demoWarten = r.bereich(0.4, 0.7);
-    let demoFehler = 0;
     return {
       schritt(dt, e) {
         if (e.aktion) a.kreuzFeder.stoss(6);
@@ -40,6 +39,12 @@ export const fangmich: MiniSpiel = {
               break;
             case 'auftauchen':
               a.spur.length = 0;
+              demoWarten = r.bereich(0.4, 0.7);
+              break;
+            case 'entwischt':
+              // Block entwischt: zerfällt in Staub, kostet ein Leben (Anzeige, Ton, Zuschauer macht die Hülle)
+              fx.staub(x.x, x.y, ['hell', 'gefahr'], { anzahl: 10, tempo: 120, streuung: Math.PI });
+              k.leben.verlieren(x.x, x.y);
               break;
             case 'daneben':
               k.zuschauer?.aergern();
@@ -58,10 +63,6 @@ export const fangmich: MiniSpiel = {
                 streuung: 0.8,
               });
               break;
-            case 'ende':
-              if (z.punkte >= STERNE[1]) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
-              break;
           }
         }
       },
@@ -72,18 +73,19 @@ export const fangmich: MiniSpiel = {
         return { punkte: z.punkte };
       },
       demo() {
+        // guter Spieler: klickt nach 0,4–0,7 s; je schneller der Block, desto eher daneben (dann nochmal)
         if (z.alter < ERSCHEINEN) return false;
-        if (z.alter - ERSCHEINEN < demoWarten) return { zeiger: { x: z.kreuz.x, y: z.kreuz.y, aktiv: true } };
-        demoWarten = r.bereich(0.35, 0.8);
-        demoFehler++;
-        const daneben = demoFehler % 7 === 0 ? 50 : 0;
+        demoWarten -= 1 / 60;
+        if (demoWarten > 0) return { zeiger: { x: z.kreuz.x, y: z.kreuz.y, aktiv: true } };
+        demoWarten = r.bereich(0.4, 0.7);
+        const daneben = r.chance(Math.min(0.7, Math.max(0, (z.tempo - 150) / 700))) ? 50 : 0;
         // Klick dorthin, wo der Block im nächsten Schritt ist
         const x = z.block.x + z.block.vx / 60 + daneben;
         const y = z.block.y + z.block.vy / 60;
         return { aktion: true, klick: true, zeiger: { x, y, aktiv: true } };
       },
       info() {
-        return { block: { x: z.block.x, y: z.block.y }, kreuz: { ...z.kreuz }, fangbar: z.alter >= ERSCHEINEN, rest: z.rest, treffer: z.treffer, fehl: z.fehl };
+        return { block: { x: z.block.x, y: z.block.y }, kreuz: { ...z.kreuz }, fangbar: z.alter >= ERSCHEINEN, bleibt: z.bleibt, alter: z.alter, treffer: z.treffer, fehl: z.fehl };
       },
     };
   },

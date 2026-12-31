@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { BODEN_Y, DAUER, MUENZEN, neuerZustand, schritt, SPIELER, SPIELER_Y, SPUREN, STEIN, STERNE } from './logik';
+import { BODEN_Y, MUENZEN, neuerZustand, schritt, SPIELER, SPIELER_Y, SPUREN, STEIN, STERNE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const ausweichen: MiniSpiel = {
@@ -17,6 +17,7 @@ export const ausweichen: MiniSpiel = {
     const a = neueAnsicht();
     const fx = k.effekte;
     let demoSchlaf = 0;
+    const demoGesehen = new WeakSet<object>();
     return {
       schritt(dt, e) {
         const ev = schritt(z, dt, e, r);
@@ -39,16 +40,8 @@ export const ausweichen: MiniSpiel = {
             case 'treffer':
               a.figur.aergern();
               fx.splitter(SPUREN[x.spur], SPIELER_Y, ['gefahr', 'spieler'], { anzahl: 16, tempo: 260, streuung: Math.PI });
-              fx.welle(SPUREN[x.spur], SPIELER_Y + 10, 'gefahr', 60);
-              fx.blitz('gefahr', 0.12);
-              fx.popup(SPUREN[x.spur], SPIELER_Y - 30, 'minus', 'gefahr');
-              fx.wackler(2);
-              k.ton.spielen('fehler');
-              break;
-            case 'ende':
-              if (z.treffer === 0) a.figur.jubeln(2);
-              if (z.treffer === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+              // Treffer kostet ein Leben (Anzeige, Ton, Wackeln, Blitz macht die Hülle)
+              k.leben.verlieren(SPUREN[x.spur], SPIELER_Y + 10);
               break;
           }
         }
@@ -57,8 +50,7 @@ export const ausweichen: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        // Zeit als 10 Kästchen à 3 s
-        return { punkte: z.punkte, fortschritt: [Math.min(10, Math.floor((z.zeit / DAUER) * 10)), 10] };
+        return { punkte: z.punkte };
       },
       demo() {
         // weicht aus wie ein guter Spieler; ab und zu kurz unaufmerksam
@@ -66,18 +58,19 @@ export const ausweichen: MiniSpiel = {
         if (demoSchlaf > 0) return false;
         const gefahr = (s: number, sicht: number) =>
           z.steine.some((st) => st.spur === s && !st.gezaehlt && st.warten <= 0 && st.y + STEIN / 2 > SPIELER_Y - sicht && st.y - STEIN / 2 < SPIELER_Y + SPIELER);
-        if (!gefahr(z.spur, 150)) {
-          // keine Gefahr: zu einer Münze wechseln, wenn der Weg frei ist
-          const m = z.muenzen.find((x) => x.spur !== z.spur && x.y > SPIELER_Y - 220 && x.y < SPIELER_Y);
-          if (!m) return false;
-          const d = Math.sign(m.spur - z.spur);
-          return gefahr(z.spur + d, 60) ? false : { richtungNeu: { x: d, y: 0 } };
-        }
-        if (r.chance(0.04)) {
+        // Münzen liegen in der freien Spur: die Demo jagt ihnen nicht nach, nimmt beim Ausweichen aber die Spur mit Münze
+        if (!gefahr(z.spur, 150)) return false;
+        // Aussetzer: einmal je Stein entschieden, mit der Zeit häufiger (anfangs nie, nach 75 s etwa jeder 9. Stein)
+        const neuGesehen = z.steine.filter((st) => st.spur === z.spur && !st.gezaehlt && st.warten <= 0 && !demoGesehen.has(st));
+        for (const st of neuGesehen) demoGesehen.add(st);
+        if (neuGesehen.length && r.chance(0.11 * Math.min(1, z.zeit / 75))) {
           demoSchlaf = 0.5;
           return false;
         }
-        const frei = [0, 1, 2].filter((s) => !gefahr(s, 150)).sort((p, q) => Math.abs(p - z.spur) - Math.abs(q - z.spur));
+        const mitMuenze = (sp: number) => z.muenzen.some((m) => m.spur === sp && !m.geholt && m.y < SPIELER_Y + SPIELER);
+        const frei = [0, 1, 2]
+          .filter((s) => !gefahr(s, 150))
+          .sort((p, q) => Math.abs(p - z.spur) - Math.abs(q - z.spur) || Number(mitMuenze(q)) - Number(mitMuenze(p)));
         if (!frei.length) return false;
         const d = Math.sign(frei[0] - z.spur);
         if (gefahr(z.spur + d, 10)) return false;

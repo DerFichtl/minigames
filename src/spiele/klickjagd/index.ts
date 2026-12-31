@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { feldMitte, neuerZustand, schritt, STERNE, ZIELE } from './logik';
+import { feldMitte, neuerZustand, schritt, STERNE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen, ZIEL_R } from './zeichnen';
 
 export const klickjagd: MiniSpiel = {
@@ -27,7 +27,8 @@ export const klickjagd: MiniSpiel = {
           switch (x.art) {
             case 'neu':
               fx.welle(m.x, m.y, 'gut', 44, 0.3);
-              demoReaktion = z.nr % 6 === 0 ? x.leben * 0.8 : r.bereich(0.3, 0.6);
+              // Demo: guter Spieler, Reaktion je Ziel gestreut (scheitert, wenn die Zeit sehr kurz wird)
+              demoReaktion = r.bereich(0.33, 0.66);
               break;
             case 'treffer':
               a.rahmen = { ...m };
@@ -52,16 +53,10 @@ export const klickjagd: MiniSpiel = {
               k.ton.spielen('klick', 0.7);
               break;
             case 'weg':
-              k.zuschauer?.aergern();
+              // abgelaufen: kostet ein Leben (Anzeige, Ton, Wackeln, Zuschauer macht die Hülle)
               a.leuchten[x.feld] = { farbe: 'gefahr', zeit: 0.4 };
               fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
-              fx.popup(m.x, m.y - 34, 'minus', 'gefahr');
-              fx.wackler(1);
-              k.ton.spielen('fehler');
-              break;
-            case 'ende':
-              if (z.fehl === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+              k.leben.verlieren(m.x, m.y);
               break;
           }
         }
@@ -70,7 +65,7 @@ export const klickjagd: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [z.nr, ZIELE] };
+        return { punkte: z.punkte };
       },
       demo() {
         if (!z.ziel || z.ziel.alter < demoReaktion) return false;

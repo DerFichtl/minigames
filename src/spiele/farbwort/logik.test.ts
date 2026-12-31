@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { LebenSim } from '../../../pruefung/leben-sim';
 import {
-  AUFGABEN,
   type Ein,
   type Ereignis,
   FARBEN,
@@ -30,21 +30,34 @@ function bisAufgabe(z: Zustand, r = neuerZufall(1)): void {
   for (let i = 0; i < 200 && z.phase !== 'aufgabe'; i++) schritt(z, DT, leer(), r);
 }
 
-/** Spieler mit fester Reaktionszeit; `falschJede` = jede n-te Aufgabe wählt er falsch */
-export function lauf(seed: number, reaktion: number, o: { wie?: (f: number) => Ein; falschJede?: number } = {}) {
+/**
+ * Spieler mit Reaktionszeit (je Aufgabe gestreut × 0,75 … 1,5) und Fehlerquote `falsch` (Anteil falscher Antworten).
+ * Spielt mit 3 Leben (falsch oder zu spät = Leben), höchstens 300 s.
+ */
+export function lauf(seed: number, reaktion: number, o: { wie?: (f: number) => Ein; falsch?: number } = {}) {
   const wie = o.wie ?? klick;
   const r = neuerZufall(seed);
+  const rs = neuerZufall(seed + 31);
   const z = neuerZustand();
   const ev: Ereignis[] = [];
+  const leben = new LebenSim();
   let t = 0;
-  while (z.phase !== 'fertig' && t < 120) {
+  let r0 = reaktion;
+  let irrt = false;
+  while (!leben.aus && t < 300) {
     const a = z.aufgabe;
     let e = leer();
-    if (z.phase === 'aufgabe' && a && a.alter >= reaktion) {
-      const falsch = o.falschJede && z.nr % o.falschJede === 0;
-      e = wie(falsch ? (a.richtig + 1) % 4 : a.richtig);
+    if (z.phase === 'aufgabe' && a && a.alter >= r0) e = wie(irrt ? (a.richtig + 1) % 4 : a.richtig);
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) {
+      if (x.art === 'falsch' || x.art === 'zeit') leben.verlieren();
+      if (x.art === 'neu') {
+        r0 = reaktion * rs.bereich(0.75, 1.5);
+        irrt = rs.chance(o.falsch ?? 0);
+      }
     }
-    ev.push(...schritt(z, DT, e, r));
+    ev.push(...neu);
     t += DT;
   }
   return { z, ev, t };
@@ -58,8 +71,8 @@ describe('Gleiche Farbe: Felder und Zeit', () => {
   });
   it('Zeit je Aufgabe sinkt bis zum Minimum', () => {
     expect(zeitFuer(1)).toBe(ZEIT_START);
-    expect(zeitFuer(AUFGABEN)).toBeLessThan(ZEIT_START);
-    expect(zeitFuer(AUFGABEN)).toBeGreaterThanOrEqual(ZEIT_MIN);
+    expect(zeitFuer(20)).toBeLessThan(ZEIT_START);
+    expect(zeitFuer(1000)).toBe(ZEIT_MIN);
   });
 });
 
@@ -70,7 +83,7 @@ describe('Gleiche Farbe: Regeln', () => {
     let vorher: string[] = [];
     let vorherRichtig = -1;
     const formen = new Set<string>();
-    while (z.phase !== 'fertig') {
+    for (let i = 0; i < 60 / DT; i++) {
       const ev = schritt(z, DT, leer(), r);
       if (ev.some((e) => e.art === 'neu')) {
         const a = z.aufgabe!;
@@ -143,25 +156,24 @@ describe('Gleiche Farbe: Regeln', () => {
     expect(z.punkte).toBe(0);
   });
 
-  it('16 Aufgaben, dann genau ein Ende; Dauer 10–60 s', () => {
-    const gut = lauf(8, 0.6);
-    expect(gut.ev.filter((e) => e.art === 'ende')).toHaveLength(1);
-    expect(gut.z.richtigAnz).toBe(AUFGABEN);
-    expect(gut.t).toBeGreaterThan(10);
+  it('endlos: falsch oder zu spät kostet ein Leben; nichts tun endet nach 5–15 s, ein guter Spieler spielt lange', () => {
     const nichts = lauf(8, 99);
-    expect(nichts.z.fehl).toBe(AUFGABEN);
-    expect(nichts.t).toBeLessThan(60);
-    expect(schritt(nichts.z, DT, klick(0), neuerZufall(1))).toEqual([]);
+    expect(nichts.t).toBeGreaterThan(5);
+    expect(nichts.t).toBeLessThan(15);
+    const gut = lauf(8, 0.5);
+    expect(gut.t).toBeGreaterThan(60);
   });
 });
 
 describe('Gleiche Farbe: Sterne', () => {
-  it('0,6 s = 3 Sterne, 0,9 s = 1, schnell mit jeder 4. falsch = 2, nichts = 0 (Klick und Ziffer gleich)', () => {
-    for (const wie of [klick, ziffer]) {
-      expect(sterneFuer(lauf(1, 0.6, { wie }).z.punkte, STERNE)).toBe(3);
-      expect(sterneFuer(lauf(1, 0.9, { wie }).z.punkte, STERNE)).toBe(1);
-      expect(sterneFuer(lauf(1, 0.6, { wie, falschJede: 4 }).z.punkte, STERNE)).toBe(2);
-      expect(sterneFuer(lauf(1, 99, { wie }).z.punkte, STERNE)).toBe(0);
-    }
+  it('1 Stern leicht, 3 Sterne für gute Spieler nach etwa 60–90 s, nichts = 0 (Klick und Ziffer gleich)', () => {
+    for (const wie of [klick, ziffer])
+      for (const s of [1, 2, 3, 4, 5]) {
+        expect(sterneFuer(lauf(s, 0.9, { wie, falsch: 0.1 }).z.punkte, STERNE)).toBeGreaterThanOrEqual(1);
+        const gut = lauf(s, 0.5, { wie, falsch: 0.02 });
+        expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
+        expect(gut.t).toBeGreaterThan(55);
+        expect(sterneFuer(lauf(s, 99, { wie }).z.punkte, STERNE)).toBe(0);
+      }
   });
 });

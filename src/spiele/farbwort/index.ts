@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { AUFGABEN, feldMitte, neuerZustand, schritt, STERNE, VORLAGE } from './logik';
+import { feldMitte, neuerZustand, schritt, STERNE, VORLAGE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 /** id bleibt „farbwort“ (Speicherstand); Titel und Regel sind neu und einfacher. */
@@ -19,6 +19,7 @@ export const farbwort: MiniSpiel = {
     const fx = k.effekte;
     // Demo-Spieler: antwortet nach 0,45–0,9 s, jede 7. Aufgabe daneben
     let demoReaktion = 0.6;
+    let demoFalsch = false;
     return {
       schritt(dt, e) {
         const ev = schritt(z, dt, e, r);
@@ -28,7 +29,9 @@ export const farbwort: MiniSpiel = {
             case 'neu':
               a.vorlage.wert = -40;
               a.vorlage.tempo = 0;
-              demoReaktion = r.bereich(0.45, 0.9);
+              // Demo: guter Spieler, Reaktion gestreut, selten falsch (scheitert, wenn die Zeit sehr kurz wird)
+              demoReaktion = r.bereich(0.38, 0.75);
+              demoFalsch = r.chance(0.02);
               k.ton.spielen('klick', 0.8);
               break;
             case 'richtig': {
@@ -50,22 +53,14 @@ export const farbwort: MiniSpiel = {
             case 'falsch': {
               const m = feldMitte(x.feld);
               a.wackeln[x.feld].stoss(16);
-              k.zuschauer?.aergern();
               fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
-              fx.popup(m.x, m.y - 56, 'minus', 'gefahr');
-              fx.wackler(1);
-              k.ton.spielen('fehler');
+              // falsch: kostet ein Leben (Anzeige, Ton, Wackeln, Zuschauer macht die Hülle)
+              k.leben.verlieren(m.x, m.y);
               break;
             }
             case 'zeit':
-              k.zuschauer?.aergern();
-              fx.popup(VORLAGE.x, VORLAGE.y - 84, 'minus', 'gefahr');
-              fx.wackler(1);
-              k.ton.spielen('fehler');
-              break;
-            case 'ende':
-              if (z.fehl === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+              // zu spät: kostet ein Leben
+              k.leben.verlieren(VORLAGE.x, VORLAGE.y);
               break;
           }
         }
@@ -74,12 +69,12 @@ export const farbwort: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [Math.max(1, z.nr), AUFGABEN] };
+        return { punkte: z.punkte };
       },
       demo() {
         const auf = z.aufgabe;
         if (z.phase !== 'aufgabe' || !auf || auf.alter < demoReaktion) return false;
-        const f = z.nr % 7 === 0 ? (auf.richtig + 1) % 4 : auf.richtig;
+        const f = demoFalsch ? (auf.richtig + 1) % 4 : auf.richtig;
         return { aktion: true, klick: true, zeiger: { ...feldMitte(f), aktiv: true } };
       },
       info() {

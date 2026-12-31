@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { LebenSim } from '../../../pruefung/leben-sim';
 import {
   type Ein,
   type Ereignis,
@@ -16,7 +17,6 @@ import {
   PAUSE,
   schritt,
   STERNE,
-  ZIELE,
   type Zustand,
 } from './logik';
 
@@ -30,15 +30,27 @@ function bisZiel(z: Zustand, r = neuerZufall(1)): void {
   for (let i = 0; i < 200 && z.phase !== 'ziel'; i++) schritt(z, DT, leer(), r);
 }
 
-/** Spieler mit fester Reaktionszeit; `wie` = Klick oder Zifferntaste */
+/**
+ * Spieler mit Reaktionszeit (je Ziel gestreut: × 0,75 … 1,5); `wie` = Klick oder Zifferntaste.
+ * Spielt mit 3 Leben (abgelaufen = Leben), höchstens 300 s.
+ */
 export function lauf(seed: number, reaktion: number, wie: (f: number) => Ein = klick): { z: Zustand; ev: Ereignis[]; t: number } {
   const r = neuerZufall(seed);
+  const rs = neuerZufall(seed + 77);
   const z = neuerZustand();
   const ev: Ereignis[] = [];
+  const leben = new LebenSim();
   let t = 0;
-  while (z.phase !== 'fertig' && t < 120) {
-    const e = z.ziel && z.ziel.alter >= reaktion ? wie(z.ziel.feld) : leer();
-    ev.push(...schritt(z, DT, e, r));
+  let r0 = reaktion;
+  while (!leben.aus && t < 300) {
+    const e = z.ziel && z.ziel.alter >= r0 ? wie(z.ziel.feld) : leer();
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) {
+      if (x.art === 'weg') leben.verlieren();
+      if (x.art === 'neu') r0 = reaktion * rs.bereich(0.75, 1.5);
+    }
+    ev.push(...neu);
     t += DT;
   }
   return { z, ev, t };
@@ -53,7 +65,7 @@ describe('Klick-Jagd: Felder', () => {
   it('Lebenszeit sinkt je Ziel, nie unter das Minimum', () => {
     expect(lebenFuer(1)).toBe(LEBEN_START);
     expect(lebenFuer(2)).toBeLessThan(LEBEN_START);
-    expect(lebenFuer(ZIELE)).toBeGreaterThanOrEqual(LEBEN_MIN);
+    expect(lebenFuer(1000)).toBe(LEBEN_MIN);
   });
 });
 
@@ -134,29 +146,29 @@ describe('Klick-Jagd: Regeln', () => {
   it('nie zweimal hintereinander dasselbe Feld', () => {
     const { ev } = lauf(8, 0.3);
     const felder = ev.filter((e) => e.art === 'neu').map((e) => (e as { feld: number }).feld);
-    expect(felder).toHaveLength(ZIELE);
+    expect(felder.length).toBeGreaterThan(20);
     for (let i = 1; i < felder.length; i++) expect(felder[i]).not.toBe(felder[i - 1]);
   });
 
-  it('Runde: 15 Ziele, dann genau ein Ende; Dauer 10–60 s für schnelle und untätige Spieler', () => {
-    const schnell = lauf(9, 0.3);
-    expect(schnell.ev.filter((e) => e.art === 'ende')).toHaveLength(1);
-    expect(schnell.z.treffer).toBe(ZIELE);
-    expect(schnell.t).toBeGreaterThan(10);
+  it('endlos: abgelaufen kostet ein Leben; nichts tun endet nach 5–15 s, ein schneller Spieler spielt lange', () => {
     const nichts = lauf(9, 99);
-    expect(nichts.z.fehl).toBe(ZIELE);
-    expect(nichts.t).toBeLessThan(60);
-    expect(schritt(nichts.z, DT, klick(0), neuerZufall(1))).toEqual([]);
+    expect(nichts.t).toBeGreaterThan(5);
+    expect(nichts.t).toBeLessThan(15);
+    expect(nichts.z.fehl).toBe(3);
+    const schnell = lauf(9, 0.3);
+    expect(schnell.t).toBeGreaterThan(60);
   });
 });
 
 describe('Klick-Jagd: Sterne', () => {
-  it('Reaktion 0,45 s = 3 Sterne, 0,7 s = 2, 1 s = 1, nichts = 0 (Klick und Zifferntaste gleich)', () => {
-    for (const wie of [klick, ziffer]) {
-      expect(sterneFuer(lauf(1, 0.45, wie).z.punkte, STERNE)).toBe(3);
-      expect(sterneFuer(lauf(1, 0.7, wie).z.punkte, STERNE)).toBe(2);
-      expect(sterneFuer(lauf(1, 1.0, wie).z.punkte, STERNE)).toBe(1);
-      expect(sterneFuer(lauf(1, 99, wie).z.punkte, STERNE)).toBe(0);
-    }
+  it('1 Stern leicht, 3 Sterne für gute Spieler nach etwa 60–90 s, nichts = 0 (Klick und Zifferntaste gleich)', () => {
+    for (const wie of [klick, ziffer])
+      for (const s of [1, 2, 3, 4, 5]) {
+        expect(sterneFuer(lauf(s, 0.8, wie).z.punkte, STERNE)).toBeGreaterThanOrEqual(1);
+        const gut = lauf(s, 0.42, wie);
+        expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
+        expect(gut.t).toBeGreaterThan(55);
+        expect(sterneFuer(lauf(s, 99, wie).z.punkte, STERNE)).toBe(0);
+      }
   });
 });

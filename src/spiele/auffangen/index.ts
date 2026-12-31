@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { BALKEN_Y, BODEN_Y, GOLD, KUGELN, neuerZustand, schritt, STERNE } from './logik';
+import { BALKEN_Y, BODEN_Y, GOLD, neuerZustand, schritt, STERNE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const auffangen: MiniSpiel = {
@@ -37,16 +37,15 @@ export const auffangen: MiniSpiel = {
               break;
             }
             case 'verpasst':
-              a.figur.aergern(0.4);
               fx.splitter(x.x, BODEN_Y, x.gold ? 'gold' : 'gut', { anzahl: 10, tempo: 180, winkel: -Math.PI / 2, streuung: 1.1 });
-              fx.welle(x.x, BODEN_Y, 'gefahr', 40, 0.35);
-              fx.wackler(1);
-              k.ton.spielen('fehler');
-              break;
-            case 'ende':
-              if (z.fehl === 0) a.figur.jubeln(2);
-              if (z.fehl === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+              if (x.gold) {
+                // goldene Münz-Kugel verpasst: schade, aber kein Leben
+                k.ton.spielen('klick', 0.7);
+              } else {
+                // grüne Kugel verpasst: kostet ein Leben (Anzeige, Ton, Wackeln macht die Hülle)
+                a.figur.aergern(0.5);
+                k.leben.verlieren(x.x, BODEN_Y);
+              }
               break;
           }
         }
@@ -55,12 +54,14 @@ export const auffangen: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [z.erledigt, KUGELN] };
+        return { punkte: z.punkte };
       },
       demo() {
         const unterste = [...z.kugeln].sort((p, q) => q.y - p.y)[0];
         if (!unterste) return false;
-        if (!demoZiel || demoZiel.x !== unterste.x) demoZiel = { x: unterste.x, ab: r.chance(0.1) ? 1.0 : r.bereich(0.1, 0.3) };
+        // guter Spieler: schaut nach 0,1–0,35 s zur untersten Kugel, ab und zu zu spät (scheitert, wenn es schnell wird)
+        const spaet = 0.01 + 0.1 * Math.min(1, z.geworfen / 70);
+        if (!demoZiel || demoZiel.x !== unterste.x) demoZiel = { x: unterste.x, ab: r.chance(spaet) ? 0.9 : r.bereich(0.1, 0.3) };
         demoZiel.ab -= 1 / 60;
         if (demoZiel.ab > 0) return false;
         const d = unterste.x - z.balkenX;

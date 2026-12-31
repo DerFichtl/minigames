@@ -2,7 +2,8 @@
  * Gleiche Farbe (id farbwort, wegen Speicherstand) – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Altes Spiel: Farbwort auf andersfarbigem Grund. Neu, ganz einfach und ohne Schrift: Oben eine große Form in einer Farbe,
  * unten vier gleiche Kreise in den vier Farben. Tipp den Kreis mit der gleichen Farbe. Die Form oben wechselt nur
- * als leichte Ablenkung, die Reihenfolge der Farben unten wechselt jede Aufgabe. 16 Aufgaben, die Zeit je Aufgabe sinkt.
+ * als leichte Ablenkung, die Reihenfolge der Farben unten wechselt jede Aufgabe. Endlos: falsch oder zu spät kostet
+ * ein Leben (die Hülle zählt), die Zeit je Aufgabe sinkt bis zum Minimum.
  * Wählen: Klick, Zifferntaste 1–4 oder Pfeile links/rechts + Aktion.
  */
 import type { Eingabe } from '../../kern/eingabe';
@@ -13,16 +14,16 @@ export const FARBEN = ['spieler', 'gold', 'gefahr', 'gut'] as const;
 export type Form = (typeof FORMEN)[number];
 export type FFarbe = (typeof FARBEN)[number];
 
-export const AUFGABEN = 16;
 /** Zeit je Aufgabe: sinkt von ZEIT_START bis ZEIT_MIN */
 export const ZEIT_START = 2.4;
-export const ZEIT_MINUS = 0.07;
-export const ZEIT_MIN = 1.3;
+export const ZEIT_MINUS = 0.04;
+export const ZEIT_MIN = 0.65;
 /** Antwort bis zu dieser Zeit = schnell (+2) */
 export const SCHNELL = 0.8;
 export const PAUSE = 0.35;
-/** nach der Antwort: richtiges Feld zeigen */
+/** nach der Antwort: richtiges Feld zeigen (nach einem Fehler länger, zum Merken) */
 export const ZEIGEN = 0.45;
+export const ZEIGEN_FEHLER = 1.3;
 
 /** Antwortfelder unten */
 export const FELD = 80;
@@ -45,7 +46,7 @@ export interface Aufgabe {
 }
 
 export interface Zustand {
-  phase: 'pause' | 'aufgabe' | 'zeigen' | 'fertig';
+  phase: 'pause' | 'aufgabe' | 'zeigen';
   phaseZeit: number;
   aufgabe: Aufgabe | null;
   nr: number;
@@ -67,7 +68,7 @@ export type Ereignis =
   | { art: 'richtig'; feld: number; schnell: boolean }
   | { art: 'falsch'; feld: number; richtig: number }
   | { art: 'zeit'; richtig: number }
-  | { art: 'ende'; punkte: number };
+
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu' | 'ziffer'>;
 export const leer = (): Ein => ({ aktion: false, klick: false, zeiger: { x: 0, y: 0, aktiv: false }, richtungNeu: { x: 0, y: 0 }, ziffer: 0 });
@@ -124,7 +125,6 @@ export function neuerZustand(): Zustand {
 /** Ein fester Schritt. Gibt die Ereignisse zurück (für Effekte und Ton). */
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.phaseZeit += dt;
 
   if (e.zeiger.aktiv) {
@@ -186,13 +186,10 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
       break;
     }
     case 'zeigen':
-      if (z.phaseZeit >= ZEIGEN) {
+      if (z.phaseZeit >= (z.gewaehlt === z.vorherRichtig ? ZEIGEN : ZEIGEN_FEHLER)) {
         z.phaseZeit = 0;
         z.aufgabe = null;
-        if (z.nr >= AUFGABEN) {
-          z.phase = 'fertig';
-          ev.push({ art: 'ende', punkte: z.punkte });
-        } else z.phase = 'pause';
+        z.phase = 'pause';
       }
       break;
   }
@@ -206,7 +203,7 @@ export function rest(z: Zustand): number {
 }
 
 /**
- * Sterne (richtig +1, schnell bis 0,8 s +2, höchstens 32): 12 / 20 / 28.
- * Test: alles richtig in 0,6 s = 3 Sterne; in 0,9 s = 1 Stern (16); schnell, aber jede 4. falsch = 2 Sterne (24).
+ * Sterne (richtig +1, schnell bis 0,8 s +2): 10 / 50 / 80.
+ * Test mit Leben: gemächlich (0,9 s, 10 % falsch) 28–36 Punkte; guter Spieler (0,5 s, 2 % falsch) 82–110 nach 61–80 s.
  */
-export const STERNE: [number, number, number] = [12, 20, 28];
+export const STERNE: [number, number, number] = [10, 50, 80];

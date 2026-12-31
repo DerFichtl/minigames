@@ -22,7 +22,6 @@ interface BildPlan {
   nach: number;
 }
 
-const ab = (n: number) => (j: Info) => (j?.fortschritt?.[0] ?? 0) >= n;
 const sprung = (d: number) => (j: Info, v: Info) => (j?.punkte ?? 0) - (v?.punkte ?? 0) === d;
 
 export const PLAENE: Record<string, BildPlan> = {
@@ -58,8 +57,8 @@ export const PLAENE: Record<string, BildPlan> = {
   klickjagd: {
     alt: 'game5-spiel.png',
     altName: 'game5',
-    // schneller Treffer ab dem 6. Ziel; kurz nachdem das nächste Ziel aufgetaucht ist (Feld leuchtet noch, Funken)
-    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 6))(j),
+    // schneller Treffer, wenn schon ein paar Punkte da sind; kurz nachdem das nächste Ziel aufgetaucht ist
+    moment: (j, v) => sprung(2)(j, v) && (j?.punkte ?? 0) >= 12,
     nach: Number(process.env.NACH ?? 34),
   },
   springen: {
@@ -74,9 +73,11 @@ export const PLAENE: Record<string, BildPlan> = {
   ausweichen: {
     alt: 'game11-spiel.png',
     altName: 'game11',
-    // Treffer (Punkte sinken) nach dem ersten Drittel, kurz danach: Splitter, Welle, Blinken
-    moment: (j, v) => (j?.punkte ?? 0) < (v?.punkte ?? 0) && ab(4)(j),
-    nach: Number(process.env.NACH ?? 6),
+    // Münze in der freien Spur zwischen den Steinen geholt, ab 5 Punkten (zeigt die neue Münz-Regel; höchstens 6 je Runde, alle früh)
+    moment: (j, v) =>
+      ((j as { spiel?: { geholt?: number } })?.spiel?.geholt ?? 0) > ((v as { spiel?: { geholt?: number } })?.spiel?.geholt ?? 0) &&
+      (j?.punkte ?? 0) >= 5,
+    nach: Number(process.env.NACH ?? 4),
   },
   spurwechsel: {
     alt: 'game9-spiel.png',
@@ -97,16 +98,16 @@ export const PLAENE: Record<string, BildPlan> = {
   auffangen: {
     alt: 'game4-spiel.png',
     altName: 'game4',
-    // Fang ab der 8. Kugel, während noch eine Kugel fällt; kurz danach: Funken, Welle, Popup
+    // Fang, wenn schon ein paar Punkte da sind und noch eine Kugel fällt; kurz danach: Funken, Welle, Popup
     moment: (j, v) =>
-      (j?.punkte ?? 0) > (v?.punkte ?? 0) && ab(8)(j) && ((j as { spiel?: { kugeln?: unknown[] } })?.spiel?.kugeln?.length ?? 0) >= 1,
+      (j?.punkte ?? 0) > (v?.punkte ?? 0) && (j?.punkte ?? 0) >= 10 && ((j as { spiel?: { kugeln?: unknown[] } })?.spiel?.kugeln?.length ?? 0) >= 1,
     nach: Number(process.env.NACH ?? 6),
   },
   farbwort: {
     alt: 'game16-spiel.png',
     altName: 'game16',
-    // schnell richtig (Punkte +2) ab Aufgabe 5, kurz danach: richtiges Feld leuchtet, Funken, Stern
-    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
+    // schnell richtig (Punkte +2), wenn schon ein paar Punkte da sind; kurz danach: Feld leuchtet, Funken, Stern
+    moment: (j, v) => sprung(2)(j, v) && (j?.punkte ?? 0) >= 10,
     nach: Number(process.env.NACH ?? 5),
   },
   luecken: {

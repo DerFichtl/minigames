@@ -14,6 +14,7 @@ function fehlerSammeln(page: Page): string[] {
 
 interface SInfo {
   phase: string;
+  leben: { anzahl: number; max: number } | null;
   punkte: number;
   rundenDauer: number;
   sterne: number | null;
@@ -43,7 +44,7 @@ test('Schloss in Echtzeit: Start, Pfeil hoch verstellt den Stift', async ({ page
   expect(fehler).toEqual([]);
 });
 
-test('Schloss nur mit Tastatur: Schlösser öffnen bis zum Ende', async ({ page }) => {
+test('Schloss nur mit Tastatur: 20 s Schlösser öffnen, dann Zeit ablaufen lassen bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=schloss&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -51,7 +52,7 @@ test('Schloss nur mit Tastatur: Schlösser öffnen bis zum Ende', async ({ page 
   await page.keyboard.press('Enter');
   await schritte(page, 50);
   let n = 0;
-  while ((await si(page)).phase === 'spiel' && n < 3000) {
+  while ((await si(page)).phase === 'spiel' && (await si(page)).rundenDauer < 20 && n < 3000) {
     const s = (await si(page)).spiel!;
     if (s.phase === 'stellen') {
       const i = s.auswahl;
@@ -64,12 +65,12 @@ test('Schloss nur mit Tastatur: Schlösser öffnen bis zum Ende', async ({ page 
     await schritte(page, 12);
     n++;
   }
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const mitte = await si(page);
+  expect(mitte.spiel!.offen).toBeGreaterThanOrEqual(5);
+  expect(mitte.leben!.anzahl).toBe(3);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await si(page);
-  expect(i.phase).toBe('ende');
-  expect(i.rundenDauer).toBeCloseTo(30, 0);
-  expect(i.spiel!.offen).toBeGreaterThanOrEqual(8);
-  expect(i.sterne).toBeGreaterThanOrEqual(2);
+  expect(i.sterne).toBeGreaterThanOrEqual(1);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.schloss.runden).toBe(1);
   expect(fehler).toEqual([]);
@@ -85,7 +86,7 @@ test('Schloss nur mit der Maus: Stifte anklicken, Fehlgriff, Ende, „Nochmal“
   expect((await si(page)).phase).toBe('spiel');
   let n = 0;
   let fehlgriff = false;
-  while ((await si(page)).phase === 'spiel' && n < 3000) {
+  while ((await si(page)).phase === 'spiel' && (await si(page)).rundenDauer < 20 && n < 3000) {
     const s = (await si(page)).spiel!;
     if (s.phase === 'stellen') {
       let k = s.stifte.findIndex((v, j) => v !== s.zaehne[j]);
@@ -102,9 +103,8 @@ test('Schloss nur mit der Maus: Stifte anklicken, Fehlgriff, Ende, „Nochmal“
     await schritte(page, 12);
     n++;
   }
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await si(page);
-  expect(i.phase).toBe('ende');
   expect(fehlgriff).toBe(true);
   expect(i.spiel!.offen).toBeGreaterThanOrEqual(5);
   expect(i.punkte).toBeLessThan(i.spiel!.offen * 2);

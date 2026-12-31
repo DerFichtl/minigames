@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { LebenSim } from '../../../pruefung/leben-sim';
 import {
+  BLEIBT_MIN,
+  BLEIBT_START,
   BLOCK,
-  DAUER,
+  bleibtFuer,
   type Ein,
   ERSCHEINEN,
   type Ereignis,
@@ -21,13 +24,18 @@ import {
 
 const klick = (x: number, y: number): Ein => ({ ...leer(), aktion: true, klick: true, zeiger: { x, y, aktiv: true } });
 
-/** Tastatur-Spieler: steuert das Fadenkreuz zum Block, drückt nach kurzer Reaktionszeit */
-export function tastaturLauf(seed: number, reaktion = 0.15): { z: Zustand; ev: Ereignis[] } {
+/** höchstens so lange spielen die Test-Spieler (s) */
+const GRENZE = 300;
+
+/** Tastatur-Spieler: steuert das Fadenkreuz zum Block, drückt nach kurzer Reaktionszeit; spielt, bis die Leben weg sind */
+export function tastaturLauf(seed: number, reaktion = 0.15): { z: Zustand; ev: Ereignis[]; t: number } {
   const r = neuerZufall(seed);
   const z = neuerZustand(r);
   const ev: Ereignis[] = [];
+  const leben = new LebenSim();
   let drauf = 0;
-  while (z.phase === 'spiel') {
+  let t = 0;
+  while (!leben.aus && t < GRENZE) {
     const e = leer();
     const dx = z.block.x - z.kreuz.x;
     const dy = z.block.y - z.kreuz.y;
@@ -37,20 +45,43 @@ export function tastaturLauf(seed: number, reaktion = 0.15): { z: Zustand; ev: E
     const ny = z.kreuz.y - z.block.vy * DT;
     drauf = trifft(z, nx, ny) && trifft(z, z.kreuz.x, z.kreuz.y) && z.alter >= ERSCHEINEN ? drauf + DT : 0;
     if (drauf >= reaktion) e.aktion = true;
-    ev.push(...schritt(z, DT, e, r));
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) if (x.art === 'entwischt') leben.verlieren();
+    ev.push(...neu);
+    t += DT;
   }
-  return { z, ev };
+  return { z, ev, t };
 }
 
-/** Maus-Spieler: klickt nach einer Reaktionszeit auf den Block */
-export function mausLauf(seed: number, reaktion = 0.45): Zustand {
+/**
+ * Maus-Spieler: klickt nach einer Reaktionszeit auf den Block. Je schneller der Block, desto eher daneben:
+ * Fehlklick-Chance = (Tempo − 150) / `sicher` (höchstens 0,7); nach einem Fehlklick nochmal nach der Reaktionszeit.
+ */
+export function mausLauf(seed: number, reaktion = 0.45, sicher = 800): { z: Zustand; t: number } {
   const r = neuerZufall(seed);
+  const rp = neuerZufall(seed + 500);
   const z = neuerZustand(r);
-  while (z.phase === 'spiel') {
-    const e = z.alter >= reaktion ? klick(z.block.x, z.block.y) : leer();
-    schritt(z, DT, e, r);
+  const leben = new LebenSim();
+  let t = 0;
+  let warten = reaktion;
+  while (!leben.aus && t < GRENZE) {
+    let e = leer();
+    if (z.alter >= ERSCHEINEN) warten -= DT;
+    if (warten <= 0) {
+      warten = reaktion;
+      const fehl = rp.chance(Math.min(0.7, Math.max(0, (z.tempo - 150) / sicher)));
+      e = fehl ? klick(z.block.x > 360 ? FELD.l + 10 : FELD.r - 10, 70) : klick(z.block.x + z.block.vx * DT, z.block.y + z.block.vy * DT);
+    }
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) {
+      if (x.art === 'entwischt') leben.verlieren();
+      if (x.art === 'auftauchen') warten = reaktion;
+    }
+    t += DT;
   }
-  return z;
+  return { z, t };
 }
 
 describe('Fang mich: Regeln', () => {
@@ -93,7 +124,6 @@ describe('Fang mich: Regeln', () => {
     let ev = schritt(z, DT, weg(), r);
     expect(ev.some((e) => e.art === 'daneben')).toBe(true);
     expect(z.punkte).toBe(0);
-    expect(z.rest).toBeCloseTo(DAUER - DT, 5);
     schritt(z, DT, klick(z.block.x + z.block.vx * DT, z.block.y + z.block.vy * DT), r);
     expect(z.punkte).toBe(2);
     for (let i = 0; i < 20; i++) schritt(z, DT, { ...weg(), aktion: false }, r);
@@ -134,25 +164,35 @@ describe('Fang mich: Regeln', () => {
     expect(z.kreuz.x).toBeGreaterThan(100);
   });
 
-  it('Runde endet nach 20 s genau einmal, danach passiert nichts', () => {
+  it('Block entwischt nach seiner Zeit, der nächste taucht auf; die Zeit wird je Fang kürzer', () => {
     const r = neuerZufall(9);
     const z = neuerZustand(r);
-    const ende: Ereignis[] = [];
+    const ev: Ereignis[] = [];
     let t = 0;
-    while (z.phase === 'spiel') {
-      ende.push(...schritt(z, DT, leer(), r).filter((e) => e.art === 'ende'));
+    while (!ev.some((e) => e.art === 'entwischt')) {
+      ev.push(...schritt(z, DT, leer(), r));
       t += DT;
     }
-    expect(t).toBeCloseTo(DAUER, 1);
-    expect(ende).toEqual([{ art: 'ende', punkte: 0 }]);
-    expect(schritt(z, DT, klick(z.block.x, z.block.y), r)).toEqual([]);
+    expect(t).toBeCloseTo(BLEIBT_START - ERSCHEINEN, 1);
+    expect(ev[ev.length - 1].art).toBe('auftauchen');
+    expect(z.alter).toBe(0);
+    expect(bleibtFuer(0)).toBe(BLEIBT_START);
+    expect(bleibtFuer(10)).toBeLessThan(BLEIBT_START);
+    expect(bleibtFuer(1000)).toBe(BLEIBT_MIN);
   });
 
-  it('Tastatur allein reicht für Fänge', () => {
-    const { z, ev } = tastaturLauf(1);
-    expect(z.treffer).toBeGreaterThan(5);
+  it('nichts tun: alle Leben in 5–15 s weg; daneben klicken kostet kein Leben', () => {
+    const nichts = mausLauf(1, 99);
+    expect(nichts.t).toBeGreaterThan(5);
+    expect(nichts.t).toBeLessThan(15);
+    const ev = tastaturLauf(1).ev;
+    expect(ev.filter((e) => e.art === 'daneben')).toHaveLength(0);
+  });
+
+  it('Tastatur allein reicht für viele Fänge', () => {
+    const { z } = tastaturLauf(1);
+    expect(z.treffer).toBeGreaterThan(30);
     expect(z.fehl).toBe(0);
-    expect(ev.filter((e) => e.art === 'ende')).toHaveLength(1);
   });
 });
 
@@ -161,16 +201,17 @@ describe('Fang mich: Sterne', () => {
     expect(STERNE[0]).toBeLessThan(STERNE[1]);
     expect(STERNE[1]).toBeLessThan(STERNE[2]);
   });
-  it('3 Sterne sind mit Tastatur allein erreichbar, langsame Spieler bekommen 1–2, Nichtstun 0', () => {
-    const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
-    const tast = seeds.map((s) => tastaturLauf(s).z.punkte);
-    const tastLangsam = seeds.map((s) => tastaturLauf(s, 0.6).z.punkte);
-    const mausLangsam = seeds.map((s) => mausLauf(s, 1.2).punkte);
-    for (const p of tast) expect(sterneFuer(p, STERNE)).toBe(3);
-    for (const p of [...tastLangsam, ...mausLangsam]) {
-      expect(sterneFuer(p, STERNE)).toBeGreaterThanOrEqual(1);
-      expect(sterneFuer(p, STERNE)).toBeLessThanOrEqual(2);
+  it('1 Stern leicht, 3 Sterne für gute Spieler nach etwa 60–90 s', () => {
+    const seeds = [1, 2, 3, 4, 5, 6];
+    for (const s of seeds) {
+      // gemächlich (0,8 s Reaktion, unsicher): mindestens 1 Stern
+      const leicht = mausLauf(s, 0.8, 500);
+      expect(sterneFuer(leicht.z.punkte, STERNE)).toBeGreaterThanOrEqual(1);
+      // guter Spieler (0,45 s, sicher): 3 Sterne, aber erst nach etwa einer Minute
+      const gut = mausLauf(s, 0.45, 900);
+      expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
+      expect(gut.t).toBeGreaterThan(55);
     }
-    expect(sterneFuer(mausLauf(1, 99).punkte, STERNE)).toBe(0);
+    expect(sterneFuer(mausLauf(1, 99).z.punkte, STERNE)).toBe(0);
   });
 });

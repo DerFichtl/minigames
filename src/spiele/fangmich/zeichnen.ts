@@ -2,7 +2,7 @@ import type { Grafik } from '../../kern/buehne';
 import { easing, Feder, klemmen, type Effekte } from '../../kern/effekte';
 import { kasten, kreis } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
-import { BLOCK, DAUER, ERSCHEINEN, fangbar, FELD, trifft, type Zustand } from './logik';
+import { BLOCK, ERSCHEINEN, restBleiben, fangbar, FELD, trifft, type Zustand } from './logik';
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -34,16 +34,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.fillStyle = PALETTE.tiefe;
   kasten(g, FELD.l, FELD.o, FELD.r - FELD.l, FELD.u - FELD.o, 8);
 
-  // Zeitbalken oben in der Mitte (keine Schrift): wird kürzer, die letzten 5 s in „gefahr“
-  const anteil = z.rest / DAUER;
-  g.fillStyle = PALETTE.linie;
-  kasten(g, 220, 26, 200, 8, 4);
-  if (anteil > 0) {
-    const knapp = z.rest <= 5;
-    g.fillStyle = knapp ? PALETTE.gefahr : PALETTE.hell;
-    kasten(g, 220, 26, Math.max(8, 200 * anteil), 8, 4);
-  }
-
   // Schweif (nur wenn fangbar), dann der Block
   const b = z.block;
   const neu = z.alter < ERSCHEINEN;
@@ -74,6 +64,16 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.fillStyle = PALETTE.tiefe;
   const k = 12 * Math.min(sx, sy);
   kasten(g, b.x - k / 2, b.y - k / 2, k, k, 3 * Math.min(1, sx, sy));
+
+  // Restzeit: Bogen um den Block, wird kürzer; im letzten Drittel pink
+  if (!neu) {
+    const t = restBleiben(z);
+    g.strokeStyle = t < 0.33 ? PALETTE.gefahr : farbe('hell', 0.55);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(b.x, b.y, 34, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+    g.stroke();
+  }
 
   // Erscheinungs-Ring: um die Blockmitte, über dem Block, wächst und verblasst
   const ringZeit = 0.45;

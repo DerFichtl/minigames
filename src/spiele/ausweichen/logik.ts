@@ -1,8 +1,8 @@
 /**
  * Ausweichen – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Steine fallen in drei Spuren. Der Spieler wechselt mit Links/Rechts (oder Klick auf eine Spur) und weicht aus.
- * Jeder Stein, der vorbeifällt, +1; ein Treffer −2. Runde: 30 Sekunden, das Tempo steigt.
- * Ab und zu fällt eine Münze in einer Spur, die beim Ankommen frei ist: wer hinwechselt, sammelt sie (nur Währung, keine Punkte).
+ * Jeder Stein, der vorbeifällt, +1; ein Treffer kostet ein Leben (die Hülle zählt). Endlos, das Tempo steigt über 90 s.
+ * Münzen fallen in der freien Spur zwischen den Steinen, genau dort, wohin man ohnehin ausweicht (nur Währung, keine Punkte).
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
@@ -16,20 +16,22 @@ export const SPIELER_Y = 280;
 export const BODEN_Y = 330;
 /** Steine starten hier (Mitte) und verschwinden unter dem Boden */
 export const START_Y = 40;
-export const DAUER = 30;
+/** in dieser Zeit steigen Tempo und Dichte von Anfang bis Maximum */
+export const RAMPE = 90;
 /** Warnzeichen oben, bevor ein Stein fällt */
 export const WARNEN = 0.35;
-/** Fallgeschwindigkeit und Abstand zwischen Würfen, von Anfang bis Ende der Runde */
-export const TEMPO = [200, 420] as const;
-export const ABSTAND = [0.95, 0.42] as const;
-/** ab diesem Anteil der Runde fallen manchmal zwei Steine gleichzeitig */
-export const DOPPEL_AB = 0.35;
-/** Münzen je Runde und wann sie fallen (s) */
+/** Fallgeschwindigkeit und Abstand zwischen Würfen, von Anfang bis Ende der Rampe */
+export const TEMPO = [200, 460] as const;
+export const ABSTAND = [0.95, 0.4] as const;
+/** ab dieser Zeit fallen manchmal zwei Steine gleichzeitig (s) */
+export const DOPPEL_AB = 10;
+/** Münze in der freien Spur: bei zwei Steinen immer, bei einem Stein mit dieser Chance (in der Nachbarspur) */
+export const MUENZ_CHANCE = 0.3;
+/** höchstens so viele Münzen je Runde (Wirtschaft der Map) */
 export const MUENZEN = 6;
-export const MUENZ_ZEITEN = [3.5, 8, 12.5, 17, 21.5, 25.5] as const;
 export const MUENZE_GROESSE = 24;
-/** nach einem Treffer kurz unverwundbar */
-export const SCHUTZ = 0.6;
+/** nach einem Treffer kurz unverwundbar (wie die Schonzeit der Hülle) */
+export const SCHUTZ = 1;
 
 export interface Stein {
   spur: number;
@@ -47,10 +49,12 @@ export interface Muenze {
   y: number;
   tempo: number;
   geholt: boolean;
+  /** wartet wie der Stein daneben */
+  warten: number;
 }
 
 export interface Zustand {
-  phase: 'spiel' | 'fertig';
+  phase: 'spiel';
   muenzen: Muenze[];
   muenzenGeworfen: number;
   geholt: number;
@@ -69,8 +73,7 @@ export type Ereignis =
   | { art: 'warnung'; spur: number }
   | { art: 'vorbei'; spur: number }
   | { art: 'treffer'; spur: number; y: number }
-  | { art: 'muenze'; spur: number; y: number }
-  | { art: 'ende'; punkte: number };
+  | { art: 'muenze'; spur: number; y: number };
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu'>;
 export const leer = (): Ein => ({ aktion: false, klick: false, zeiger: { x: 0, y: 0, aktiv: false }, richtungNeu: { x: 0, y: 0 } });
@@ -104,10 +107,9 @@ export function neuerZustand(): Zustand {
 
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.zeit += dt;
   z.schutz = Math.max(0, z.schutz - dt);
-  const anteil = z.zeit / DAUER;
+  const anteil = Math.min(1, z.zeit / RAMPE);
 
   // Spur wechseln
   let ziel = z.spur;
@@ -121,14 +123,14 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     z.spur = ziel;
   }
 
-  // neue Steine (in den letzten 1,2 s keine mehr, damit nichts halb fällt)
+  // neue Steine
   z.bisWurf -= dt;
-  if (z.bisWurf <= 0 && z.zeit < DAUER - 1.2) {
+  if (z.bisWurf <= 0) {
     z.bisWurf += mischen(ABSTAND, anteil) * r.bereich(0.85, 1.15);
     const tempo = mischen(TEMPO, anteil);
     const a = r.ganz(0, 2);
     let spuren = [a];
-    if (anteil >= DOPPEL_AB && r.chance(0.25 + 0.35 * anteil)) spuren.push((a + r.ganz(1, 2)) % 3);
+    if (z.zeit >= DOPPEL_AB && r.chance(0.25 + 0.4 * anteil)) spuren.push((a + r.ganz(1, 2)) % 3);
     // fair: wenn die neuen Steine unten ankommen, muss eine Spur frei sein
     const t = ankunft(START_Y, WARNEN, tempo);
     const frei = (neu: number[]) => [0, 1, 2].some((sp) => !neu.includes(sp) && !belegt(z, sp, t, tempo));
@@ -137,6 +139,18 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     for (const s of spuren) {
       z.steine.push({ spur: s, y: START_Y, warten: WARNEN, tempo, gezaehlt: false });
       ev.push({ art: 'warnung', spur: s });
+    }
+    // Münze in der freien Spur auf gleicher Höhe: dort, wohin man ohnehin ausweicht
+    if (spuren.length && z.zeit >= 2 && z.muenzenGeworfen < MUENZEN) {
+      let kandidaten: number[] = [];
+      if (spuren.length === 2) kandidaten = [0, 1, 2].filter((sp) => !spuren.includes(sp));
+      else if (r.chance(MUENZ_CHANCE)) kandidaten = [spuren[0] - 1, spuren[0] + 1].filter((sp) => sp >= 0 && sp <= 2);
+      kandidaten = kandidaten.filter((sp) => !belegt(z, sp, t, tempo));
+      if (kandidaten.length) {
+        const sp = kandidaten[r.ganz(0, kandidaten.length - 1)];
+        z.muenzen.push({ spur: sp, y: START_Y, tempo, geholt: false, warten: WARNEN });
+        z.muenzenGeworfen++;
+      }
     }
   }
 
@@ -155,7 +169,6 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     if (s.spur === z.spur && sUnten > oben + 4 && sOben < unten - 4 && z.schutz <= 0) {
       s.gezaehlt = true;
       z.treffer++;
-      z.punkte = Math.max(0, z.punkte - 2);
       z.schutz = SCHUTZ;
       ev.push({ art: 'treffer', spur: s.spur, y: s.y });
       s.y = 999; // zerplatzt
@@ -168,18 +181,13 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   }
   z.steine = z.steine.filter((s) => s.y < BODEN_Y + STEIN);
 
-  // Münzen: zur festen Zeit in einer Spur, die beim Ankommen frei ist (lieber nicht die eigene: Risiko gegen Belohnung)
-  if (z.muenzenGeworfen < MUENZEN && z.zeit >= MUENZ_ZEITEN[z.muenzenGeworfen]) {
-    z.muenzenGeworfen++;
-    const tempo = mischen(TEMPO, anteil) * 0.85;
-    const t = (SPIELER_Y - MUENZE_GROESSE / 2 - START_Y) / tempo;
-    const frei = [0, 1, 2].filter((sp) => !belegt(z, sp, t, tempo));
-    const andere = frei.filter((sp) => sp !== z.spur);
-    const wahl = andere.length ? andere : frei;
-    if (wahl.length) z.muenzen.push({ spur: wahl[r.ganz(0, wahl.length - 1)], y: START_Y, tempo, geholt: false });
-  }
+  // Münzen fallen mit den Steinen (gleiches Tempo, gleiches Warten)
   for (const m of z.muenzen) {
     if (m.geholt) continue;
+    if (m.warten > 0) {
+      m.warten -= dt;
+      continue;
+    }
     m.y += m.tempo * dt;
     if (m.spur === z.spur && m.y + MUENZE_GROESSE / 2 > oben && m.y - MUENZE_GROESSE / 2 < unten) {
       m.geholt = true;
@@ -189,12 +197,11 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   }
   z.muenzen = z.muenzen.filter((m) => !m.geholt && m.y < BODEN_Y + MUENZE_GROESSE);
 
-  if (z.zeit >= DAUER) {
-    z.phase = 'fertig';
-    ev.push({ art: 'ende', punkte: z.punkte });
-  }
   return ev;
 }
 
-/** Sterne-Schwellen (vorbei +1, Treffer −2): 20 / 34 / 46. Test: fehlerfrei 49–58, 30 % verpasst 28–43, nichts tun höchstens 18. */
-export const STERNE: [number, number, number] = [20, 34, 46];
+/**
+ * Sterne-Schwellen (vorbei +1): 15 / 60 / 120.
+ * Test mit Leben: nichts tun höchstens 13; gemächlich (spät, öfter unaufmerksam) 25–69; guter Spieler 131–279 nach 70–112 s.
+ */
+export const STERNE: [number, number, number] = [15, 60, 120];

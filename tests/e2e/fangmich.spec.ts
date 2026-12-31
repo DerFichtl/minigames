@@ -13,6 +13,7 @@ function fehlerSammeln(page: Page): string[] {
 
 interface FInfo {
   phase: string;
+  leben: { anzahl: number; max: number } | null;
   punkte: number;
   rundenDauer: number;
   sterne: number | null;
@@ -38,7 +39,7 @@ test('Fang mich in Echtzeit: Start mit Leertaste, Fadenkreuz folgt den Pfeilen',
   expect(fehler).toEqual([]);
 });
 
-test('Fang mich nur mit Tastatur: Fadenkreuz steuern, fangen, Runde endet nach 20 s', async ({ page }) => {
+test('Fang mich nur mit Tastatur: 20 s fangen ohne Leben zu verlieren, dann entwischen lassen bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=fangmich&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -54,7 +55,7 @@ test('Fang mich nur mit Tastatur: Fadenkreuz steuern, fangen, Runde endet nach 2
     else gehalten.delete(taste);
   };
   let n = 0;
-  while ((await fi(page)).phase === 'spiel' && n < 2000) {
+  while ((await fi(page)).phase === 'spiel' && (await fi(page)).rundenDauer < 20 && n < 2000) {
     const s = (await fi(page)).spiel!;
     const dx = s.block.x - s.kreuz.x;
     const dy = s.block.y - s.kreuz.y;
@@ -67,18 +68,20 @@ test('Fang mich nur mit Tastatur: Fadenkreuz steuern, fangen, Runde endet nach 2
     n++;
   }
   for (const t of [...gehalten]) await page.keyboard.up(t);
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const mitte = await fi(page);
+  expect(mitte.spiel!.treffer).toBeGreaterThanOrEqual(8);
+  expect(mitte.leben!.anzahl).toBe(3);
+  // nichts mehr tun: Blöcke entwischen, die Leben gehen aus
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await fi(page);
-  expect(i.phase).toBe('ende');
-  expect(i.rundenDauer).toBeCloseTo(20, 0);
-  expect(i.spiel!.treffer).toBeGreaterThanOrEqual(5);
+  expect(i.rundenDauer).toBeGreaterThan(25);
   expect(i.punkte).toBeGreaterThan(0);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.fangmich.runden).toBe(1);
   expect(fehler).toEqual([]);
 });
 
-test('Fang mich nur mit der Maus: Start, Fänge, daneben, Ende, „Nochmal“', async ({ page }) => {
+test('Fang mich nur mit der Maus: Start, Fänge, daneben (kein Leben), Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=fangmich&standbild&seed=5&leer');
@@ -92,15 +95,15 @@ test('Fang mich nur mit der Maus: Start, Fänge, daneben, Ende, „Nochmal“', 
   await schritte(page, 1);
   expect((await fi(page)).spiel!.fehl).toBe(1);
   let n = 0;
-  while ((await fi(page)).phase === 'spiel' && n < 400) {
+  while ((await fi(page)).phase === 'spiel' && (await fi(page)).rundenDauer < 15 && n < 400) {
     await schritte(page, 25);
     const s = (await fi(page)).spiel;
     if (s?.fangbar) await page.mouse.click(s.block.x, s.block.y);
     n++;
   }
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  expect((await fi(page)).leben!.anzahl).toBe(3);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await fi(page);
-  expect(i.phase).toBe('ende');
   expect(i.spiel!.treffer).toBeGreaterThanOrEqual(8);
   await schritte(page, 60);
   await page.mouse.click(240, 290);

@@ -2,7 +2,7 @@ import type { Grafik } from '../../kern/buehne';
 import { easing, Feder, klemmen, type Effekte } from '../../kern/effekte';
 import { kasten, kreis } from '../../kern/formen';
 import { PALETTE } from '../../kern/palette';
-import { OEFFNEN, SCHACHT_B, SCHACHT_O, SCHACHT_U, schachtX, STUFEN, stufeY, type Zustand } from './logik';
+import { OEFFNEN, restZeit, SCHACHT_B, SCHACHT_O, SCHACHT_U, schachtX, STUFEN, stufeY, type Zustand } from './logik';
 
 const STIFT_B = 24;
 const KOERPER_O = 80;
@@ -55,7 +55,8 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   if (offen > 0) fx.leuchten(g, bm, by - 30 - bh, 80, 'gold', 0.6 * (1 - klemmen(z.phaseZeit / OEFFNEN, 0, 1)));
 
   // Körper
-  g.fillStyle = PALETTE.linie;
+  // Rand pink, wenn die Zeit abgelaufen ist (Schloss bleibt zu)
+  g.fillStyle = z.phase === 'zu' ? PALETTE.gefahr : PALETTE.linie;
   kasten(g, links, KOERPER_O, rechts - links, KOERPER_U - KOERPER_O, 16);
   g.fillStyle = PALETTE.tiefe;
   kasten(g, links + 4, KOERPER_O + 4, rechts - links - 8, KOERPER_U - KOERPER_O - 8, 12);
@@ -107,6 +108,15 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
       g.fillStyle = PALETTE.gefahr;
       kasten(g, x - STIFT_B / 2, zahn, STIFT_B, unten - zahn, 4);
     }
+  }
+
+  // Zeit für dieses Schloss: Balken unter dem Schloss, wird kürzer, im letzten Drittel pink
+  const t = restZeit(z);
+  g.fillStyle = PALETTE.linie;
+  kasten(g, 200, 314, 240, 8, 4);
+  if (t > 0.01) {
+    g.fillStyle = t < 0.33 ? PALETTE.gefahr : PALETTE.hell;
+    kasten(g, 200, 314, Math.max(8, 240 * t), 8, 4);
   }
 
   // Auswahlrahmen

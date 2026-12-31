@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { DAUER, neuerZustand, schachtX, schritt, STERNE, STUFEN, stufeY, SCHACHT_O } from './logik';
+import { neuerZustand, schachtX, schritt, STERNE, STUFEN, stufeY, SCHACHT_O } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const schloss: MiniSpiel = {
@@ -16,7 +16,7 @@ export const schloss: MiniSpiel = {
     const z = neuerZustand(r);
     const a = neueAnsicht();
     const fx = k.effekte;
-    // Demo-Spieler: eine Taste alle 0,25–0,45 s, ab und zu ein Fehlgriff
+    // Demo-Spieler: eine Taste alle 0,25–0,45 s, selten ein Fehlgriff, mit der Zeit öfter abgelenkt (scheitert, wenn die Zeit sehr kurz wird)
     let demoWarten = 0.5;
     return {
       schritt(dt, e) {
@@ -55,9 +55,10 @@ export const schloss: MiniSpiel = {
               } else k.ton.spielen('muenze');
               break;
             }
-            case 'ende':
-              if (z.offen >= 8) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+            case 'abgelaufen':
+              // Zeit um: Schloss bleibt zu, kostet ein Leben (Anzeige, Ton, Zuschauer macht die Hülle)
+              fx.splitter(320, SCHACHT_O + 40, ['gefahr', 'hell'], { anzahl: 14, tempo: 220, streuung: Math.PI });
+              k.leben.verlieren(320, SCHACHT_O + 40);
               break;
           }
         }
@@ -66,15 +67,16 @@ export const schloss: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [Math.min(10, Math.floor((z.zeit / DAUER) * 10)), 10] };
+        return { punkte: z.punkte };
       },
       demo() {
         if (z.phase !== 'stellen') return false;
         demoWarten -= 1 / 60;
         if (demoWarten > 0) return false;
-        demoWarten = r.bereich(0.25, 0.45);
+        // ab und zu kurz abgelenkt, mit der Zeit häufiger
+        demoWarten = r.chance(0.03 + 0.12 * Math.min(1, z.nr / 30)) ? 1.2 : r.bereich(0.25, 0.45);
         const i = z.auswahl;
-        if (z.stifte[i] === z.zaehne[i]) return r.chance(0.15) ? { richtungNeu: { x: 0, y: -1 } } : { richtungNeu: { x: 1, y: 0 } };
+        if (z.stifte[i] === z.zaehne[i]) return r.chance(0.06) ? { richtungNeu: { x: 0, y: -1 } } : { richtungNeu: { x: 1, y: 0 } };
         const hoch = (z.zaehne[i] - z.stifte[i] + STUFEN) % STUFEN;
         return { richtungNeu: { x: 0, y: hoch <= STUFEN / 2 ? -1 : 1 } };
       },

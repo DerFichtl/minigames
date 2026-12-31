@@ -1,13 +1,15 @@
 /**
  * Auffangen – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
- * 20 Kugeln fallen nacheinander. Die Spielfigur trägt eine Schale (Balken) auf dem Kopf, fährt mit Links/Rechts
- * (oder folgt der Maus) und fängt sie.
- * Grüne Kugel +1, goldene (5 je Runde, schneller) +2. Verpasste sind weg. Nach 20 Kugeln ist die Runde vorbei.
+ * Kugeln fallen nacheinander. Die Spielfigur trägt eine Schale (Balken) auf dem Kopf, fährt mit Links/Rechts
+ * (oder folgt der Maus) und fängt sie. Grüne Kugel +1, goldene Münz-Kugel (schneller) +2.
+ * Endlos: eine verpasste grüne Kugel kostet ein Leben (die Hülle zählt), eine verpasste goldene nicht.
+ * Fallen und Abstand werden mit jeder Kugel schneller, bis zum Maximum.
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
 
-export const KUGELN = 20;
+/** nach so vielen Kugeln sind Fallen und Abstand am Maximum */
+export const RAMPE = 60;
 export const KUGEL_R = 14;
 export const BALKEN_B = 100;
 export const BALKEN_H = 16;
@@ -24,11 +26,13 @@ export const KUGEL_MAX = 560;
 /** Tastatur px/s; Maus folgt höchstens so schnell */
 export const TEMPO_TASTE = 460;
 export const TEMPO_MAUS = 1000;
-/** Fallgeschwindigkeit und Abstand, von der ersten bis zur letzten Kugel */
-export const FALL = [140, 270] as const;
-export const ABSTAND = [1.3, 0.7] as const;
-/** genau so viele Kugeln je Runde sind golden (nie die ersten zwei), und so viel schneller */
-export const GOLD = 5;
+/** Fallgeschwindigkeit und Abstand, von der ersten Kugel bis zum Ende der Rampe */
+export const FALL = [140, 330] as const;
+export const ABSTAND = [1.3, 0.55] as const;
+/** jede Kugel ab der dritten ist mit dieser Chance golden (nie zwei hintereinander), und so viel schneller */
+export const GOLD_CHANCE = 0.2;
+/** höchstens so viele goldene Münz-Kugeln je Runde (Wirtschaft der Map); danach nur grüne */
+export const GOLD = 6;
 export const GOLD_TEMPO = 1.3;
 /** neue Kugel höchstens so weit seitlich von der vorigen (mit der Tastatur erreichbar) */
 export const SPRUNG_MAX = 300;
@@ -43,11 +47,12 @@ export interface Kugel {
 }
 
 export interface Zustand {
-  phase: 'spiel' | 'fertig';
+  phase: 'spiel';
   balkenX: number;
   kugeln: Kugel[];
   geworfen: number;
   goldGeworfen: number;
+  letzteGold: boolean;
   erledigt: number;
   bisWurf: number;
   letztesX: number;
@@ -63,7 +68,7 @@ export type Ereignis =
   | { art: 'neu'; x: number; gold: boolean }
   | { art: 'fang'; x: number; gold: boolean; versatz: number }
   | { art: 'verpasst'; x: number; gold: boolean }
-  | { art: 'ende'; punkte: number };
+
 
 export type Ein = Pick<Eingabe, 'zeiger' | 'richtung'>;
 export const leer = (): Ein => ({ zeiger: { x: 0, y: 0, aktiv: false }, richtung: { x: 0, y: 0 } });
@@ -78,6 +83,7 @@ export function neuerZustand(): Zustand {
     kugeln: [],
     geworfen: 0,
     goldGeworfen: 0,
+    letzteGold: false,
     erledigt: 0,
     bisWurf: 0.6,
     letztesX: 320,
@@ -92,7 +98,6 @@ export function neuerZustand(): Zustand {
 
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
 
   // Balken: Tastatur schiebt, Maus setzt ein Ziel, dem er schnell folgt
   if (e.zeiger.aktiv) {
@@ -113,12 +118,11 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
 
   // neue Kugel
   z.bisWurf -= dt;
-  if (z.bisWurf <= 0 && z.geworfen < KUGELN) {
-    const t = z.geworfen / (KUGELN - 1);
+  if (z.bisWurf <= 0) {
+    const t = Math.min(1, z.geworfen / RAMPE);
     z.bisWurf += mischen(ABSTAND, t);
-    // genau GOLD goldene unter den Kugeln 3–20, zufällig verteilt
-    const goldRest = GOLD - z.goldGeworfen;
-    const gold = z.geworfen > 1 && r.chance(goldRest / (KUGELN - z.geworfen));
+    const gold = z.geworfen > 1 && !z.letzteGold && z.goldGeworfen < GOLD && r.chance(GOLD_CHANCE);
+    z.letzteGold = gold;
     if (gold) z.goldGeworfen++;
     const x = Math.round(klemm(z.letztesX + r.bereich(-SPRUNG_MAX, SPRUNG_MAX), KUGEL_MIN, KUGEL_MAX));
     z.letztesX = x;
@@ -154,13 +158,12 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   if (weg.length) {
     z.kugeln = z.kugeln.filter((k) => !weg.includes(k));
     z.erledigt += weg.length;
-    if (z.erledigt >= KUGELN) {
-      z.phase = 'fertig';
-      ev.push({ art: 'ende', punkte: z.punkte });
-    }
   }
   return ev;
 }
 
-/** Sterne-Schwellen (grün +1, gold +2, fehlerfrei genau 25): 10 / 17 / 22. */
-export const STERNE: [number, number, number] = [10, 17, 22];
+/**
+ * Sterne-Schwellen (grün +1, gold +2, höchstens 6 goldene je Runde): 15 / 50 / 90.
+ * Test mit Leben: träge (0,6 s) 25–47; mittel (0,35 s) 58–78; guter Spieler (0,2 s) 90–129 nach 73–94 s.
+ */
+export const STERNE: [number, number, number] = [15, 50, 90];

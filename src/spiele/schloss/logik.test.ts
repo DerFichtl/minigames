@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { LebenSim } from '../../../pruefung/leben-sim';
 import {
   allesPasst,
-  DAUER,
   type Ein,
   type Ereignis,
   leer,
@@ -16,24 +16,32 @@ import {
   STUFEN,
   SCHACHT_U,
   VIER_AB,
+  ZEIT_MIN,
+  ZEIT_VIER,
+  zeitFuer,
   type Zustand,
 } from './logik';
 
 const taste = (x: number, y: number): Ein => ({ ...leer(), richtungNeu: { x, y } });
 const klick = (z: Zustand, i: number): Ein => ({ ...leer(), aktion: true, klick: true, zeiger: { x: schachtX(i, z.stifte.length), y: 180, aktiv: true } });
 
-/** Tastatur-Spieler: drückt alle `takt` s die beste Taste (kürzester Weg) */
+/**
+ * Tastatur-Spieler: drückt alle `takt` s (gestreut × 0,75 … 1,5) die beste Taste (kürzester Weg).
+ * Spielt mit 3 Leben (Zeit abgelaufen = Leben), höchstens 300 s.
+ */
 export function tastaturLauf(seed: number, takt: number): { z: Zustand; ev: Ereignis[]; t: number } {
   const r = neuerZufall(seed);
+  const rs = neuerZufall(seed + 13);
   const z = neuerZustand(r);
   const ev: Ereignis[] = [];
+  const leben = new LebenSim();
   let t = 0;
   let warten = takt;
-  while (z.phase !== 'fertig') {
+  while (!leben.aus && t < 300) {
     let e = leer();
     warten -= DT;
     if (warten <= 0 && z.phase === 'stellen') {
-      warten = takt;
+      warten = takt * rs.bereich(0.75, 1.5);
       const i = z.auswahl;
       if (z.stifte[i] === z.zaehne[i]) e = taste(1, 0);
       else {
@@ -41,28 +49,37 @@ export function tastaturLauf(seed: number, takt: number): { z: Zustand; ev: Erei
         e = taste(0, hoch <= STUFEN / 2 ? -1 : 1);
       }
     }
-    ev.push(...schritt(z, DT, e, r));
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) if (x.art === 'abgelaufen') leben.verlieren();
+    ev.push(...neu);
     t += DT;
   }
   return { z, ev, t };
 }
 
-/** Maus-Spieler: klickt alle `takt` s auf einen Stift, der noch nicht passt */
-export function mausLauf(seed: number, takt: number): Zustand {
+/** Maus-Spieler: klickt alle `takt` s (gestreut) auf einen Stift, der noch nicht passt; mit 3 Leben */
+export function mausLauf(seed: number, takt: number): { z: Zustand; t: number } {
   const r = neuerZufall(seed);
+  const rs = neuerZufall(seed + 17);
   const z = neuerZustand(r);
+  const leben = new LebenSim();
+  let t = 0;
   let warten = takt;
-  while (z.phase !== 'fertig') {
+  while (!leben.aus && t < 300) {
     let e = leer();
     warten -= DT;
     if (warten <= 0 && z.phase === 'stellen') {
-      warten = takt;
+      warten = takt * rs.bereich(0.75, 1.5);
       const i = z.stifte.findIndex((s, k) => s !== z.zaehne[k]);
       if (i >= 0) e = klick(z, i);
     }
-    schritt(z, DT, e, r);
+    const neu = schritt(z, DT, e, r);
+    leben.schritt(DT);
+    for (const x of neu) if (x.art === 'abgelaufen') leben.verlieren();
+    t += DT;
   }
-  return z;
+  return { z, t };
 }
 
 describe('Schloss: Regeln', () => {
@@ -116,12 +133,23 @@ describe('Schloss: Regeln', () => {
     expect(ev.find((e) => e.art === 'neu')).toMatchObject({ nr: 2, anzahl: 3 });
     expect(z.phase).toBe('stellen');
   });
-  it(`ab Schloss ${VIER_AB} vier Stifte; Runde endet nach 30 s genau einmal`, () => {
-    const { z, ev, t } = tastaturLauf(5, 0.15);
+  it(`ab Schloss ${VIER_AB} vier Stifte; endlos, jedes Schloss mit eigener, kürzer werdender Zeit`, () => {
+    const { ev } = tastaturLauf(5, 0.15);
     expect(ev.find((e) => e.art === 'neu' && e.nr === VIER_AB)).toMatchObject({ anzahl: 4 });
-    expect(t).toBeCloseTo(DAUER, 1);
-    expect(ev.filter((e) => e.art === 'ende')).toHaveLength(1);
-    expect(schritt(z, DT, taste(0, -1), neuerZufall(1))).toEqual([]);
+    expect(zeitFuer(2)).toBeLessThan(zeitFuer(1));
+    expect(zeitFuer(1000)).toBe(ZEIT_MIN + ZEIT_VIER);
+  });
+  it('Zeit abgelaufen: Schloss bleibt zu (Leben), dann kommt das nächste; nichts tun endet nach 5–40 s', () => {
+    const r = neuerZufall(6);
+    const z = neuerZustand(r);
+    const ev: Ereignis[] = [];
+    for (let i = 0; i < (zeitFuer(1) + OEFFNEN + 0.1) / DT; i++) ev.push(...schritt(z, DT, leer(), r));
+    expect(ev.find((e) => e.art === 'abgelaufen')).toMatchObject({ nr: 1 });
+    expect(ev.find((e) => e.art === 'neu')).toMatchObject({ nr: 2 });
+    const nichts = tastaturLauf(6, 99);
+    expect(nichts.t).toBeGreaterThan(5);
+    expect(nichts.t).toBeLessThan(40);
+    expect(nichts.z.punkte).toBe(0);
   });
   it('Schacht-Mitten liegen im Feld, Zähne über der Grundlinie', () => {
     expect(schachtX(0, 4)).toBeGreaterThan(200);
@@ -131,13 +159,14 @@ describe('Schloss: Regeln', () => {
 });
 
 describe('Schloss: Sterne', () => {
-  it('flink (0,2 s je Taste) = 3 Sterne, gemächlich (0,4 s) = 2, langsam (0,8 s) = 1, nichts = 0; Maus ähnlich', () => {
+  it('1 Stern leicht, 3 Sterne für gute Spieler nach etwa 60–90 s, nichts = 0; Maus ähnlich', () => {
     for (const s of [1, 2, 3, 4, 5]) {
-      expect(sterneFuer(tastaturLauf(s, 0.2).z.punkte, STERNE)).toBe(3);
-      expect(sterneFuer(tastaturLauf(s, 0.4).z.punkte, STERNE)).toBe(2);
-      expect(sterneFuer(tastaturLauf(s, 0.8).z.punkte, STERNE)).toBe(1);
+      expect(sterneFuer(tastaturLauf(s, 0.6).z.punkte, STERNE)).toBeGreaterThanOrEqual(1);
+      const gut = tastaturLauf(s, 0.3);
+      expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
+      expect(gut.t).toBeGreaterThan(55);
       expect(sterneFuer(tastaturLauf(s, 99).z.punkte, STERNE)).toBe(0);
-      expect(sterneFuer(mausLauf(s, 0.2).punkte, STERNE)).toBeGreaterThanOrEqual(2);
+      expect(sterneFuer(mausLauf(s, 0.3).z.punkte, STERNE)).toBeGreaterThanOrEqual(2);
     }
   });
 });

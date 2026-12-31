@@ -1,12 +1,12 @@
 /**
  * Klick-Jagd – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Neun Felder im 3×3-Raster. Auf einem taucht ein Ziel auf und schrumpft; triff es, bevor es weg ist.
+ * Endlos: ein abgelaufenes Ziel kostet ein Leben (die Hülle zählt), die Zeit je Ziel sinkt bis zum Minimum.
  * Wählen: Klick auf das Feld, Zifferntaste 1–9 oder Pfeile + Aktion. Ein leeres Feld kostet das Ziel Zeit.
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
 
-export const ZIELE = 15;
 export const FELD = 80;
 export const LUECKE = 20;
 /** linke obere Ecke des Rasters */
@@ -14,8 +14,8 @@ export const RASTER_X = 180;
 export const RASTER_Y = 60;
 /** Lebenszeit des ersten Ziels, je Ziel kürzer, nie unter LEBEN_MIN */
 export const LEBEN_START = 1.8;
-export const LEBEN_MINUS = 0.06;
-export const LEBEN_MIN = 0.9;
+export const LEBEN_MINUS = 0.018;
+export const LEBEN_MIN = 0.45;
 /** Pause vor jedem Ziel (Runde bleibt über 10 s) */
 export const PAUSE = 0.4;
 /** Treffer im ersten Teil der Lebenszeit = schnell (+1) */
@@ -30,7 +30,7 @@ export interface Ziel {
 }
 
 export interface Zustand {
-  phase: 'pause' | 'ziel' | 'fertig';
+  phase: 'pause' | 'ziel';
   phaseZeit: number;
   ziel: Ziel | null;
   /** Feld unter dem Auswahlrahmen (0–8) */
@@ -50,7 +50,7 @@ export type Ereignis =
   | { art: 'treffer'; feld: number; schnell: boolean; rest: number }
   | { art: 'falsch'; feld: number }
   | { art: 'weg'; feld: number }
-  | { art: 'ende'; punkte: number };
+
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu' | 'ziffer'>;
 
@@ -97,19 +97,15 @@ export function neuerZustand(): Zustand {
   };
 }
 
-function weiter(z: Zustand, ev: Ereignis[]): void {
+function weiter(z: Zustand): void {
   z.ziel = null;
   z.phaseZeit = 0;
-  if (z.nr >= ZIELE) {
-    z.phase = 'fertig';
-    ev.push({ art: 'ende', punkte: z.punkte });
-  } else z.phase = 'pause';
+  z.phase = 'pause';
 }
 
 /** Ein fester Schritt. Gibt die Ereignisse zurück (für Effekte und Ton). */
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.phaseZeit += dt;
 
   // Auswahlrahmen: Maus darüber, Pfeile verschieben, Ziffer springt
@@ -160,7 +156,7 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
       z.punkte += schnell ? 2 : 1;
       if (schnell) z.schnell++;
       ev.push({ art: 'treffer', feld: ziel.feld, schnell, rest: rest(z) });
-      weiter(z, ev);
+      weiter(z);
       return ev;
     }
     ziel.alter += FALSCH_ZEIT;
@@ -170,13 +166,13 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   if (ziel.alter >= ziel.leben) {
     z.fehl++;
     ev.push({ art: 'weg', feld: ziel.feld });
-    weiter(z, ev);
+    weiter(z);
   }
   return ev;
 }
 
 /**
- * Sterne-Schwellen (Treffer +1, schnell +2, höchstens 30): 8 / 16 / 24.
- * Abgestimmt im Test: 0,45 s Reaktion ≈ 3 Sterne, 0,7 s ≈ 2, 1 s ≈ 1.
+ * Sterne-Schwellen (Treffer +1, schnell +2): 12 / 60 / 100.
+ * Test mit Leben (Reaktion je Ziel gestreut): 0,8 s → 43–51 Punkte (1 Stern), 0,6 s → 73–79 (2), 0,42 s → 106–120 nach 63–72 s (3).
  */
-export const STERNE: [number, number, number] = [8, 16, 24];
+export const STERNE: [number, number, number] = [12, 60, 100];

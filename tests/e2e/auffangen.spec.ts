@@ -13,6 +13,7 @@ function fehlerSammeln(page: Page): string[] {
 
 interface AInfo {
   phase: string;
+  leben: { anzahl: number; max: number } | null;
   punkte: number;
   rundenDauer: number;
   sterne: number | null;
@@ -32,7 +33,7 @@ test('Auffangen in Echtzeit: Start, Pfeil fährt den Balken', async ({ page }) =
   expect(fehler).toEqual([]);
 });
 
-test('Auffangen nur mit Tastatur: alle 20 Kugeln, 3 Sterne', async ({ page }) => {
+test('Auffangen nur mit Tastatur: 20 s alles fangen, dann stehen bleiben bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=auffangen&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -41,7 +42,7 @@ test('Auffangen nur mit Tastatur: alle 20 Kugeln, 3 Sterne', async ({ page }) =>
   await schritte(page, 50);
   let gehalten: string | null = null;
   let n = 0;
-  while ((await ai(page)).phase === 'spiel' && n < 3000) {
+  while ((await ai(page)).phase === 'spiel' && (await ai(page)).rundenDauer < 20 && n < 3000) {
     const s = (await ai(page)).spiel!;
     const k = unterste(s);
     const d = k ? k.x - s.balkenX : 0;
@@ -55,13 +56,14 @@ test('Auffangen nur mit Tastatur: alle 20 Kugeln, 3 Sterne', async ({ page }) =>
     n++;
   }
   if (gehalten) await page.keyboard.up(gehalten);
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const mitte = await ai(page);
+  expect(mitte.spiel!.gefangen).toBeGreaterThanOrEqual(12);
+  expect(mitte.spiel!.fehl).toBe(0);
+  expect(mitte.leben!.anzahl).toBe(3);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await ai(page);
-  expect(i.phase).toBe('ende');
-  expect(i.spiel!.gefangen).toBe(20);
-  expect(i.sterne).toBe(3);
-  expect(i.rundenDauer).toBeGreaterThan(10);
-  expect(i.rundenDauer).toBeLessThan(60);
+  expect(i.rundenDauer).toBeGreaterThan(20);
+  expect(i.sterne).toBeGreaterThanOrEqual(1);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.auffangen.runden).toBe(1);
   expect(fehler).toEqual([]);
@@ -87,15 +89,16 @@ test('Auffangen nur mit der Maus: Balken folgt, verpasste zählen, Ende, „Noch
   await bis(page, (i) => i?.phase === 'ende', 200, 5);
   const i = await ai(page);
   expect(i.phase).toBe('ende');
-  expect(i.spiel!.fehl).toBeGreaterThanOrEqual(4);
-  expect(i.spiel!.gefangen).toBeGreaterThanOrEqual(12);
+  expect(i.spiel!.fehl).toBeGreaterThanOrEqual(3);
+  expect(i.spiel!.gefangen).toBeGreaterThanOrEqual(6);
+  expect(i.leben!.anzahl).toBe(0);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
   await schritte(page, 50);
   const j = await ai(page);
   expect(j.phase).toBe('spiel');
   expect(j.punkte).toBe(0);
-  expect(j.fortschritt?.[0]).toBe(0);
+  expect(j.leben!.anzahl).toBe(3);
   expect(fehler).toEqual([]);
 });
 

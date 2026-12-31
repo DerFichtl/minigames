@@ -34,7 +34,7 @@ function kugel(g: Grafik, x: number, y: number, gold: boolean, s = 1, zeit = 0):
   else {
     g.fillStyle = PALETTE.gut;
     kreis(g, x, y, KUGEL_R * s);
-    g.fillStyle = farbe('hell', 0.8);
+    g.fillStyle = PALETTE.hell;
     kreis(g, x - 4 * s, y - 4 * s, 4 * s);
   }
 }

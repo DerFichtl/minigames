@@ -14,6 +14,7 @@ function fehlerSammeln(page: Page): string[] {
 
 interface FInfo {
   phase: string;
+  leben: { anzahl: number; max: number } | null;
   punkte: number;
   rundenDauer: number;
   sterne: number | null;
@@ -44,7 +45,7 @@ test('Gleiche Farbe in Echtzeit: Start, Zifferntaste wählt richtig', async ({ p
   expect(fehler).toEqual([]);
 });
 
-test('Gleiche Farbe nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ page }) => {
+test('Gleiche Farbe nur mit Tastatur: Ziffern und Pfeile 20 s ohne Fehler, dann nichts tun bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -55,7 +56,7 @@ test('Gleiche Farbe nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async (
   let n = 0;
   let art = 0;
   const formen = new Set<string>();
-  while ((await fi(page)).phase === 'spiel' && n < 800) {
+  while ((await fi(page)).phase === 'spiel' && (await fi(page)).rundenDauer < 20 && n < 800) {
     const s = (await fi(page)).spiel!;
     if (s.phase === 'aufgabe' && s.aufgabe && s.aufgabe.alter > 0.4) {
       formen.add(s.aufgabe.form);
@@ -75,20 +76,21 @@ test('Gleiche Farbe nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async (
     await schritte(page, 3);
     n++;
   }
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
-  const i = await fi(page);
-  expect(i.phase).toBe('ende');
-  expect(i.spiel!.richtigAnz).toBe(16);
+  const mitte = await fi(page);
+  expect(mitte.spiel!.richtigAnz).toBeGreaterThanOrEqual(10);
+  expect(mitte.spiel!.fehl).toBe(0);
+  expect(mitte.leben!.anzahl).toBe(3);
   expect(formen.size).toBeGreaterThan(1);
-  expect(i.rundenDauer).toBeGreaterThan(10);
-  expect(i.rundenDauer).toBeLessThan(60);
-  expect(i.sterne).toBe(3);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
+  const i = await fi(page);
+  expect(i.spiel!.fehl).toBe(3);
+  expect(i.sterne).toBeGreaterThanOrEqual(1);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.farbwort.runden).toBe(1);
   expect(fehler).toEqual([]);
 });
 
-test('Gleiche Farbe nur mit der Maus: falsch, Ablauf, Treffer, Ende, „Nochmal“', async ({ page }) => {
+test('Gleiche Farbe nur mit der Maus: falsch und Ablauf kosten Leben, Treffer, Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=5&leer');
@@ -115,8 +117,10 @@ test('Gleiche Farbe nur mit der Maus: falsch, Ablauf, Treffer, Ende, „Nochmal�
   await bis(page, (i) => i?.phase === 'ende', 200, 5);
   const i = await fi(page);
   expect(i.phase).toBe('ende');
-  expect(i.spiel!.fehl).toBe(4);
-  expect(i.spiel!.richtigAnz).toBe(12);
+  // Aufgabe 1 falsch, jede 5. abgelaufen: das dritte Leben ist bei Aufgabe 10 weg
+  expect(i.spiel!.fehl).toBe(3);
+  expect(i.spiel!.richtigAnz).toBe(7);
+  expect(i.leben!.anzahl).toBe(0);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
   await schritte(page, 50);

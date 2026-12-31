@@ -14,6 +14,7 @@ function fehlerSammeln(page: Page): string[] {
 
 interface KInfo {
   phase: string;
+  leben: { anzahl: number; max: number } | null;
   punkte: number;
   rundenDauer: number;
   sterne: number | null;
@@ -38,7 +39,7 @@ test('Klick-Jagd in Echtzeit: Start, Zifferntaste trifft', async ({ page }) => {
   expect(fehler).toEqual([]);
 });
 
-test('Klick-Jagd nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum Ende', async ({ page }) => {
+test('Klick-Jagd nur mit Tastatur: Ziffern, Ziffernblock und Pfeile 20 s ohne Fehler, dann ablaufen lassen bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=klickjagd&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -49,7 +50,7 @@ test('Klick-Jagd nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum End
   const block = [7, 8, 9, 4, 5, 6, 1, 2, 3];
   let n = 0;
   let art = 0;
-  while ((await ki(page)).phase === 'spiel' && n < 600) {
+  while ((await ki(page)).phase === 'spiel' && (await ki(page)).rundenDauer < 20 && n < 600) {
     const s = (await ki(page)).spiel!;
     if (s.ziel && s.ziel.alter > 0.3) {
       const f = s.ziel.feld;
@@ -72,19 +73,20 @@ test('Klick-Jagd nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum End
     await schritte(page, 3);
     n++;
   }
-  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const mitte = await ki(page);
+  expect(mitte.spiel!.treffer).toBeGreaterThanOrEqual(15);
+  expect(mitte.spiel!.fehl).toBe(0);
+  expect(mitte.leben!.anzahl).toBe(3);
+  expect(await bis(page, (i) => i?.phase === 'ende', 3000, 10)).toBe(true);
   const i = await ki(page);
-  expect(i.phase).toBe('ende');
-  expect(i.spiel!.treffer).toBe(15);
-  expect(i.rundenDauer).toBeGreaterThan(10);
-  expect(i.rundenDauer).toBeLessThan(60);
-  expect(i.sterne).toBe(3);
+  expect(i.spiel!.fehl).toBe(3);
+  expect(i.sterne).toBeGreaterThanOrEqual(1);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.klickjagd.runden).toBe(1);
   expect(fehler).toEqual([]);
 });
 
-test('Klick-Jagd nur mit der Maus: falsches Feld, Treffer, Ablauf, Ende, „Nochmal“', async ({ page }) => {
+test('Klick-Jagd nur mit der Maus: falsches Feld, Treffer, Ablauf kostet Leben, Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=klickjagd&standbild&seed=5&leer');
@@ -94,7 +96,7 @@ test('Klick-Jagd nur mit der Maus: falsches Feld, Treffer, Ablauf, Ende, „Noch
   expect((await ki(page)).phase).toBe('spiel');
   let n = 0;
   let erstes = true;
-  while ((await ki(page)).phase === 'spiel' && n < 600) {
+  while ((await ki(page)).phase === 'spiel' && n < 900) {
     const s = (await ki(page)).spiel!;
     if (s.ziel && s.ziel.alter > 0.35) {
       if (erstes) {
@@ -115,13 +117,14 @@ test('Klick-Jagd nur mit der Maus: falsches Feld, Treffer, Ablauf, Ende, „Noch
   expect(i.phase).toBe('ende');
   expect(i.spiel!.fehl).toBe(3);
   expect(i.spiel!.treffer).toBe(12);
+  expect(i.leben!.anzahl).toBe(0);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
   await schritte(page, 50);
   const j = await ki(page);
   expect(j.phase).toBe('spiel');
   expect(j.punkte).toBe(0);
-  expect(j.fortschritt?.[0]).toBeLessThanOrEqual(1);
+  expect(j.leben!.anzahl).toBe(3);
   expect(fehler).toEqual([]);
 });
 

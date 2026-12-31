@@ -3,12 +3,17 @@
  * Im Schloss stecken 3–4 Stifte, unten der Schlüssel mit Zähnen. Jeder Stift muss genau auf seinem Zahn sitzen.
  * Hoch/Runter verstellt den gewählten Stift um eine von 4 Stufen (rundherum), Links/Rechts wählt; Klick auf einen Stift
  * stellt ihn eine Stufe höher. Passt alles, dreht der Schlüssel, das Schloss springt auf, das nächste kommt.
- * Schloss offen +1, ohne Fehlgriff +1. Runde: 30 Sekunden.
+ * Schloss offen +1, ohne Fehlgriff +1. Endlos: jedes Schloss hat eine eigene Zeit (wird kürzer); läuft sie ab,
+ * kostet das ein Leben (die Hülle zählt) und das nächste Schloss kommt.
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
 
-export const DAUER = 30;
+/** Zeit je Schloss: sinkt bis zum Minimum; Schlösser mit vier Stiften bekommen etwas mehr */
+export const ZEIT_START = 5.5;
+export const ZEIT_MINUS = 0.12;
+export const ZEIT_MIN = 1.6;
+export const ZEIT_VIER = 0.5;
 export const STUFEN = 4;
 /** Höhe einer Stufe in px */
 export const STUFE_H = 25;
@@ -22,7 +27,9 @@ export const OEFFNEN = 0.6;
 export const VIER_AB = 4;
 
 export interface Zustand {
-  phase: 'stellen' | 'oeffnen' | 'fertig';
+  phase: 'stellen' | 'oeffnen' | 'zu';
+  /** Zeit für das aktuelle Schloss */
+  limit: number;
   zeit: number;
   phaseZeit: number;
   /** Nummer des aktuellen Schlosses (ab 1) */
@@ -42,7 +49,7 @@ export type Ereignis =
   | { art: 'stellen'; stift: number; stufe: number; passt: boolean; fehlgriff: boolean }
   | { art: 'wahl'; stift: number }
   | { art: 'offen'; nr: number; sauber: boolean }
-  | { art: 'ende'; punkte: number };
+  | { art: 'abgelaufen'; nr: number };
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu'>;
 export const leer = (): Ein => ({ aktion: false, klick: false, zeiger: { x: 0, y: 0, aktiv: false }, richtungNeu: { x: 0, y: 0 } });
@@ -60,6 +67,11 @@ export function stiftBei(z: Zustand, x: number, y: number): number {
   return -1;
 }
 
+export const zeitFuer = (nr: number): number =>
+  Math.max(ZEIT_MIN, ZEIT_START - ZEIT_MINUS * (nr - 1)) + (nr >= VIER_AB ? ZEIT_VIER : 0);
+/** 0–1: wie viel Zeit für das aktuelle Schloss noch bleibt */
+export const restZeit = (z: Zustand): number => (z.phase === 'stellen' ? Math.max(0, 1 - z.phaseZeit / z.limit) : 0);
+
 /** Oberkante des Zahns bzw. Unterkante des Stifts für eine Stufe (1–4) */
 export const stufeY = (s: number) => SCHACHT_U - s * STUFE_H;
 
@@ -75,12 +87,14 @@ function neuesSchloss(z: Zustand, r: Zufall, ev: Ereignis[]): void {
   z.fehlgriffe = 0;
   z.phase = 'stellen';
   z.phaseZeit = 0;
+  z.limit = zeitFuer(z.nr);
   ev.push({ art: 'neu', nr: z.nr, anzahl: n });
 }
 
 export function neuerZustand(r: Zufall): Zustand {
   const z: Zustand = {
     phase: 'stellen',
+    limit: ZEIT_START,
     zeit: 0,
     phaseZeit: 0,
     nr: 0,
@@ -106,12 +120,16 @@ function naechsterOffener(z: Zustand, i: number): number {
 
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.zeit += dt;
   z.phaseZeit += dt;
 
-  if (z.phase === 'oeffnen') {
+  if (z.phase === 'oeffnen' || z.phase === 'zu') {
     if (z.phaseZeit >= OEFFNEN) neuesSchloss(z, r, ev);
+  } else if (z.phaseZeit >= z.limit) {
+    // Zeit abgelaufen: Schloss bleibt zu, kostet ein Leben
+    z.phase = 'zu';
+    z.phaseZeit = 0;
+    ev.push({ art: 'abgelaufen', nr: z.nr });
   } else {
     const n = z.stifte.length;
     // Maus über einem Stift wählt ihn
@@ -162,12 +180,11 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     }
   }
 
-  if (z.zeit >= DAUER) {
-    z.phase = 'fertig';
-    ev.push({ art: 'ende', punkte: z.punkte });
-  }
   return ev;
 }
 
-/** Sterne-Schwellen (offen +1, ohne Fehlgriff +1): 12 / 22 / 36. Test: 0,2 s je Taste 38–48, 0,4 s 24–28, 0,8 s 14–16. */
-export const STERNE: [number, number, number] = [12, 22, 36];
+/**
+ * Sterne-Schwellen (offen +1, ohne Fehlgriff +1): 10 / 50 / 80.
+ * Test mit Leben (Takt gestreut): 0,6 s je Taste 42–52; 0,4 s 58–74; 0,3 s erreicht 80 nach etwa 80–90 s (hält 125–196 s).
+ */
+export const STERNE: [number, number, number] = [10, 50, 80];
