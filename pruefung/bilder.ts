@@ -39,6 +39,13 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 4))(j),
     nach: Number(process.env.NACH ?? 5),
   },
+  fangmich: {
+    alt: 'game15-spiel.png',
+    altName: 'game15',
+    // schneller Fang (Punkte +2), wenn schon ein paar Punkte da sind; danach Funken und Welle ausbreiten lassen
+    moment: (j, v) => sprung(2)(j, v) && (j?.punkte ?? 0) >= 6,
+    nach: Number(process.env.NACH ?? 7),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');

@@ -322,7 +322,9 @@ export class Huelle {
         let ein = blendeLaeuft ? leereEingabe() : e;
         if (this.o.autospiel && !blendeLaeuft) {
           ein = leereEingabe();
-          ein.aktion = this.o.autospiel === 'demo' ? (this.runde.demo?.() ?? false) : this.autoZufall.chance(0.02);
+          const d = this.o.autospiel === 'demo' ? (this.runde.demo?.() ?? false) : this.autoZufall.chance(0.02);
+          if (typeof d === 'boolean') ein.aktion = d;
+          else Object.assign(ein, d);
           ein.aktionGehalten = ein.aktion;
         }
         if (this.endeWartet < 0) this.rundenDauer += DT;
@@ -443,6 +445,7 @@ export class Huelle {
       sterne: this.abrechnung?.sterne ?? null,
       rundenDauer: this.rundenDauer,
       stand: this.stand,
+      spiel: this.runde.info?.() ?? null,
     };
   }
 }

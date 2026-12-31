@@ -20,8 +20,13 @@ export interface Runde {
   zeichnen(g: Grafik): void;
   /** Anzeige oben: Punkte und optional Fortschritt (z. B. Block 3 von 10), zeichnet die Hülle */
   anzeige(): { punkte: number; fortschritt?: [number, number] };
-  /** Für Demo-Bilder und Prüfung: würde ein guter Spieler jetzt die Aktion drücken? */
-  demo?(): boolean;
+  /**
+   * Für Demo-Bilder und Prüfung: würde ein guter Spieler jetzt die Aktion drücken?
+   * Klick-Spiele können statt true/false eine Teil-Eingabe liefern (z. B. Zeiger + Klick).
+   */
+  demo?(): boolean | Partial<Eingabe>;
+  /** Für Tests: Zustand des Spiels (z. B. Ort von Zielen), erscheint in info().spiel */
+  info?(): unknown;
 }
 
 /** Spielschnittstelle (Konzept Abschnitt 7). */
