@@ -14,13 +14,24 @@ export class Auswahl {
   ) {
     this.eintraege = [...spiele.map((s) => ({ id: s.id, text: s.titel })), { id: 'muster', text: 'Musterszene' }];
   }
+  /** Raster der Knöpfe: höchstens 5 Zeilen, dann weitere Spalten */
+  private get zeilen(): number {
+    return Math.min(5, this.eintraege.length);
+  }
+  private get spalten(): number {
+    return Math.ceil(this.eintraege.length / 5);
+  }
   private knopf(i: number) {
-    return { x: 220, y: 120 + i * 60, b: 200, h: 44, text: this.eintraege[i].text };
+    const b = this.spalten > 1 ? 160 : 200;
+    const breite = this.spalten * b + (this.spalten - 1) * 12;
+    const x = 320 - breite / 2 + Math.floor(i / 5) * (b + 12);
+    return { x, y: 100 + (i % 5) * 50, b, h: 40, text: this.eintraege[i].text };
   }
   schritt(e: Eingabe): void {
     if (e.richtungNeu.y !== 0 || e.richtungNeu.x !== 0) {
-      const d = e.richtungNeu.y + e.richtungNeu.x;
-      this.gewaehlt = (this.gewaehlt + d + this.eintraege.length) % this.eintraege.length;
+      const d = e.richtungNeu.y + e.richtungNeu.x * 5;
+      const n = this.eintraege.length;
+      this.gewaehlt = (((this.gewaehlt + d) % n) + n) % n;
     }
     if (e.zeiger.aktiv) {
       this.eintraege.forEach((_, i) => {
@@ -32,8 +43,9 @@ export class Auswahl {
   }
   zeichnen(g: Grafik): void {
     hintergrund(g, true);
-    tafel(g, 180, 40, 280, 120 + this.eintraege.length * 60);
-    text(g, 'Mini Games', 320, 80, 32, 'hell');
+    const b = this.spalten * (this.spalten > 1 ? 160 : 200) + (this.spalten - 1) * 12 + 80;
+    tafel(g, 320 - b / 2, 30, b, 90 + this.zeilen * 50);
+    text(g, 'Mini Games', 320, 66, 32, 'hell');
     this.eintraege.forEach((_, i) => knopf(g, this.knopf(i), i === this.gewaehlt));
   }
 }

@@ -32,6 +32,13 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
     nach: Number(process.env.NACH ?? 4),
   },
+  stopp: {
+    alt: 'game1-spiel.png',
+    altName: 'game1',
+    // perfekter Stopp (Punkte +2) ab dem 4. Block, dann ein paar Schritte für Funken und Welle
+    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 4))(j),
+    nach: Number(process.env.NACH ?? 5),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
