@@ -75,6 +75,17 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   const k = 12 * Math.min(sx, sy);
   kasten(g, b.x - k / 2, b.y - k / 2, k, k, 3 * Math.min(1, sx, sy));
 
+  // Erscheinungs-Ring: um die Blockmitte, über dem Block, wächst und verblasst
+  const ringZeit = 0.45;
+  if (z.alter < ringZeit && fx.an) {
+    const t = z.alter / ringZeit;
+    g.strokeStyle = farbe('hell', 0.7 * (1 - t));
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(b.x, b.y, 30 + 26 * easing.raus(t), 0, Math.PI * 2);
+    g.stroke();
+  }
+
   // Fadenkreuz in „spieler“: Ring (4 px) und vier Striche
   kreuzZeichnen(g, z.kreuz.x, z.kreuz.y, 1 - klemmen(a.kreuzFeder.wert, -0.4, 0.4), drauf);
 }

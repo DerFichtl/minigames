@@ -36,7 +36,6 @@ export const fangmich: MiniSpiel = {
               } else k.ton.spielen('treffer', 1 + Math.min(x.nr, 20) * 0.03);
               break;
             case 'auftauchen':
-              fx.welle(x.x, x.y, 'hell', 36, 0.3);
               a.spur.length = 0;
               break;
             case 'daneben':
