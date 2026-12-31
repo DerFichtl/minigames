@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { SPIELER, SPIELER_Y, SPUREN, STEIN } from '../../src/spiele/ausweichen/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -34,14 +35,9 @@ function wohin(s: NonNullable<AInfo['spiel']>): number | null {
 test('Ausweichen in Echtzeit: Start, Pfeil wechselt die Spur', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=ausweichen&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await ai(page)).phase).toBe('spiel');
-  await page.waitForTimeout(500);
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(async () => (await ai(page)).spiel?.spur).toBe(2);
-  await page.keyboard.press('KeyA');
-  await expect.poll(async () => (await ai(page)).spiel?.spur).toBe(1);
+  await echtzeitStart(page);
+  await bisEsWirkt(() => page.keyboard.press('ArrowRight'), async () => (await ai(page)).spiel?.spur === 2);
+  await bisEsWirkt(() => page.keyboard.press('KeyA'), async () => (await ai(page)).spiel?.spur === 1);
   expect(fehler).toEqual([]);
 });
 

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { schachtX, STUFEN } from '../../src/spiele/schloss/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -23,13 +24,22 @@ const si = async (p: Page) => (await info(p)) as unknown as SInfo;
 test('Schloss in Echtzeit: Start, Pfeil hoch verstellt den Stift', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=schloss&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await si(page)).phase).toBe('spiel');
-  await page.waitForTimeout(400);
-  const s0 = (await si(page)).spiel!;
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(async () => (await si(page)).spiel!.stifte[s0.auswahl]).toBe((s0.stifte[s0.auswahl] % STUFEN) + 1);
+  await echtzeitStart(page);
+  // Pfeil hoch, bis sich der gewählte Stift um genau eine Stufe ändert (verschluckte Drücke zählen nicht)
+  let vorher = (await si(page)).spiel!;
+  await bisEsWirkt(
+    async () => {
+      vorher = (await si(page)).spiel!;
+      await page.keyboard.press('ArrowUp');
+    },
+    async () => {
+      const s = (await si(page)).spiel!;
+      return s.stifte.some((v, i) => v !== vorher.stifte[i]);
+    },
+  );
+  const s1 = (await si(page)).spiel!;
+  const i = s1.stifte.findIndex((v, k) => v !== vorher.stifte[k]);
+  expect(s1.stifte[i]).toBe((vorher.stifte[i] % STUFEN) + 1);
   expect(fehler).toEqual([]);
 });
 

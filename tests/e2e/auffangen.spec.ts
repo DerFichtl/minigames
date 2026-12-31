@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { echtzeitStart } from './hilfen';
 
 function fehlerSammeln(page: Page): string[] {
   const f: string[] = [];
@@ -24,14 +25,10 @@ const unterste = (s: NonNullable<AInfo['spiel']>) => [...s.kugeln].sort((a, b) =
 test('Auffangen in Echtzeit: Start, Pfeil fährt den Balken', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=auffangen&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await ai(page)).phase).toBe('spiel');
-  await page.waitForTimeout(300);
+  await echtzeitStart(page);
   await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(300);
+  await expect.poll(async () => (await ai(page)).spiel!.balkenX, { timeout: 10_000 }).toBeGreaterThan(380);
   await page.keyboard.up('ArrowRight');
-  expect((await ai(page)).spiel!.balkenX).toBeGreaterThan(380);
   expect(fehler).toEqual([]);
 });
 

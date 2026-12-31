@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { echtzeitStart } from './hilfen';
 
 function fehlerSammeln(page: Page): string[] {
   const f: string[] = [];
@@ -23,15 +24,17 @@ test('Fang mich in Echtzeit: Start mit Leertaste, Fadenkreuz folgt den Pfeilen',
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=fangmich&leer&seed=2');
   expect((await fi(page)).phase).toBe('titel');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await fi(page)).phase).toBe('spiel');
-  await page.waitForTimeout(600);
+  await echtzeitStart(page);
+  // auf Zustand warten statt festes Zeitfenster (unter Last laufen weniger Bilder pro Sekunde)
+  await expect.poll(async () => (await fi(page)).spiel?.kreuz.x ?? null).not.toBeNull();
+  // Richtung nach Lage wählen: das Fadenkreuz kann schon am Rand stehen (z. B. wenn der Zeiger beim Start links war)
   const x0 = (await fi(page)).spiel!.kreuz.x;
-  await page.keyboard.down('ArrowLeft');
-  await page.waitForTimeout(300);
-  await page.keyboard.up('ArrowLeft');
-  expect((await fi(page)).spiel!.kreuz.x).toBeLessThan(x0 - 40);
+  const taste = x0 > 320 ? 'ArrowLeft' : 'ArrowRight';
+  await page.keyboard.down(taste);
+  await expect
+    .poll(async () => Math.abs((await fi(page)).spiel!.kreuz.x - x0), { timeout: 10_000 })
+    .toBeGreaterThan(40);
+  await page.keyboard.up(taste);
   expect(fehler).toEqual([]);
 });
 

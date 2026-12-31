@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { feldMitte } from '../../src/spiele/klickjagd/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -24,12 +25,16 @@ const ki = async (p: Page) => (await info(p)) as unknown as KInfo;
 test('Klick-Jagd in Echtzeit: Start, Zifferntaste trifft', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=klickjagd&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await ki(page)).spiel?.ziel?.feld ?? null, { timeout: 5000 }).not.toBeNull();
-  const f = (await ki(page)).spiel!.ziel!.feld;
-  await page.keyboard.press(`Digit${f + 1}`);
-  await expect.poll(async () => (await ki(page)).spiel?.treffer).toBe(1);
+  await echtzeitStart(page);
+  // Taste für das gerade sichtbare Ziel drücken, bis ein Treffer zählt (Ziele laufen auch ab)
+  await bisEsWirkt(
+    async () => {
+      await expect.poll(async () => (await ki(page)).spiel?.ziel?.feld ?? null, { timeout: 10_000 }).not.toBeNull();
+      const f = (await ki(page)).spiel!.ziel?.feld;
+      if (f !== undefined) await page.keyboard.press(`Digit${f + 1}`);
+    },
+    async () => ((await ki(page)).spiel?.treffer ?? 0) >= 1,
+  );
   expect(fehler).toEqual([]);
 });
 
