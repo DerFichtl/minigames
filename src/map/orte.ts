@@ -1,6 +1,8 @@
 /**
  * Orte auf der Map: Reihenfolge, Preise und Mindest-Level (Entscheidung Projektleitung 31.12.2026).
  * Hier ändern, wenn die Wirtschaft zu langsam oder zu schnell ist. Ein Ort erscheint nur, wenn es sein Spiel gibt.
+ * Rechnung 31.12. (Test „Wirtschaft“ in logik.test.ts): mit 0–6 eingesammelten Münzen je Runde bremst meist das Level,
+ * im Schnitt 3,3–3,4 Runden je neues Spiel (sehr gute Spieler 2,5). Höhere Preise würden nur noch langsamer machen.
  */
 import type { Preis } from '../kern/speicher';
 

@@ -111,10 +111,12 @@ describe('Map: Figur und Aktion', () => {
 });
 
 /**
- * Wirtschaft: Spieler, der immer das neueste offene Spiel bis 3 Sterne übt (Sterne je Runde 1, 2, 2, 3, dann 2),
- * und freischaltet, sobald es geht. Zählt Runden bis alles offen ist.
+ * Wirtschaft: Spieler spielt abwechselnd die zwei zuletzt geöffneten Spiele (Sterne je Runde 1, 2, 2, 3, dann 3),
+ * sammelt in Spielen mit Münzen `sammeln` Münzen je Runde und schaltet frei, sobald es geht. Zählt Runden bis alles offen ist.
  */
-export function wirtschaft(sterneFolge = [1, 2, 2, 3]): { runden: number; jeOrt: Record<string, number> } {
+const MUENZSPIELE = new Set(['stapeln', 'springen', 'spurwechsel', 'ausweichen', 'auffangen']);
+
+export function wirtschaft(sterneFolge = [1, 2, 2, 3], sammeln = 0): { runden: number; jeOrt: Record<string, number> } {
   let st = neuerStand();
   const sch: [number, number, number] = [1, 2, 3];
   const jeOrt: Record<string, number> = {};
@@ -134,7 +136,7 @@ export function wirtschaft(sterneFolge = [1, 2, 2, 3]): { runden: number; jeOrt:
     const id = offen[offen.length - 1 - (runden % Math.min(2, offen.length))];
     const n = gespielt[id] ?? 0;
     gespielt[id] = n + 1;
-    st = rundeAbrechnen(st, id, sterneFolge[Math.min(n, sterneFolge.length - 1)] ?? 2, sch).stand;
+    st = rundeAbrechnen(st, id, sterneFolge[Math.min(n, sterneFolge.length - 1)] ?? 2, sch, MUENZSPIELE.has(id) ? sammeln : 0).stand;
     runden++;
   }
   return { runden, jeOrt };
@@ -151,5 +153,12 @@ describe('Map: Wirtschaft (Preise aus orte.ts)', () => {
     expect(w.jeOrt.schnelltaste).toBeLessThanOrEqual(3);
     expect(w.runden).toBeGreaterThanOrEqual(35);
     expect(w.runden).toBeLessThanOrEqual(70);
+  });
+  it('mit eingesammelten Münzen (3 je Runde) nicht zu schnell: im Schnitt mindestens 2,5 Runden je neues Spiel', () => {
+    for (const f of [[1, 2, 2, 3], [2], [3]]) {
+      const w = wirtschaft(f, 3);
+      expect(w.runden / (PREISE.length - 2)).toBeGreaterThanOrEqual(2.5);
+      expect(w.runden / (PREISE.length - 2)).toBeLessThanOrEqual(4);
+    }
   });
 });
