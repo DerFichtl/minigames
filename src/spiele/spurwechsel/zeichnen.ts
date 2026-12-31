@@ -1,6 +1,7 @@
 import type { Grafik } from '../../kern/buehne';
 import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { kasten, muenze } from '../../kern/formen';
+import { type Stimmung, FigurBewegung, zeichneFigur } from '../../kern/figur';
 import { PALETTE } from '../../kern/palette';
 import {
   SPERRE_B,
@@ -20,32 +21,33 @@ import {
 export interface Ansicht {
   feder: Feder;
   zeit: number;
+  /** gemeinsame Spielfigur im Auto */
+  figur: FigurBewegung;
 }
 
 export function neueAnsicht(): Ansicht {
-  return { feder: new Feder(0, 360, 14), zeit: 0 };
+  return { feder: new Feder(0, 360, 14), zeit: 0, figur: new FigurBewegung() };
 }
 
 export function ansichtSchritt(a: Ansicht, dt: number): void {
   a.feder.schritt(dt);
+  a.figur.schritt(dt);
   a.zeit += dt;
 }
 
-/** Wagen von oben, Mitte (0, 0), fährt nach rechts */
-export function wagen(g: Grafik): void {
+/** Wagen von oben, Mitte (0, 0), fährt nach rechts: offenes helles Auto, die Spielfigur sitzt drin */
+export function wagen(g: Grafik, figur?: { stimmung?: Stimmung; blinzeln?: number }): void {
   g.fillStyle = PALETTE.nacht;
-  for (const rx of [-16, 6]) {
+  for (const rx of [-18, 6]) {
     kasten(g, rx, -WAGEN_H / 2 - 4, 12, 8, 3);
     kasten(g, rx, WAGEN_H / 2 - 4, 12, 8, 3);
   }
-  g.fillStyle = PALETTE.spieler;
-  kasten(g, -WAGEN_B / 2, -WAGEN_H / 2, WAGEN_B, WAGEN_H, 6);
-  // Scheibe vorn, Lichter an der Front
-  g.fillStyle = PALETTE.nacht;
-  kasten(g, 6, -10, 10, 20, 4);
   g.fillStyle = PALETTE.hell;
-  kasten(g, WAGEN_B / 2 - 6, -13, 6, 6, 2);
-  kasten(g, WAGEN_B / 2 - 6, 7, 6, 6, 2);
+  kasten(g, -WAGEN_B / 2, -WAGEN_H / 2, WAGEN_B, WAGEN_H, 8);
+  // offener Innenraum, etwas hinter der Mitte
+  g.fillStyle = PALETTE.nacht;
+  kasten(g, -16, -11, 24, 22, 6);
+  zeichneFigur(g, { x: -4, y: 0, groesse: 16, ansicht: 'oben', blick: 1, ...figur });
 }
 
 function sperre(g: Grafik, x: number, y: number): void {
@@ -110,7 +112,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.rotate(neigung);
   g.scale(qb, qh);
   if (z.schutz > 0) g.globalAlpha = 0.5;
-  wagen(g);
+  wagen(g, { stimmung: a.figur.stimmung(), blinzeln: a.figur.werte().blinzeln });
   g.restore();
 
   // Strecke oben in der Mitte

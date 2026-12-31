@@ -1,6 +1,7 @@
 /**
  * Auffangen – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
- * 20 Kugeln fallen nacheinander. Der Balken unten fährt mit Links/Rechts (oder folgt der Maus) und fängt sie.
+ * 20 Kugeln fallen nacheinander. Die Spielfigur trägt eine Schale (Balken) auf dem Kopf, fährt mit Links/Rechts
+ * (oder folgt der Maus) und fängt sie.
  * Grüne Kugel +1, goldene (5 je Runde, schneller) +2. Verpasste sind weg. Nach 20 Kugeln ist die Runde vorbei.
  */
 import type { Eingabe } from '../../kern/eingabe';
@@ -11,7 +12,7 @@ export const KUGEL_R = 14;
 export const BALKEN_B = 100;
 export const BALKEN_H = 16;
 /** Oberkante des Balkens */
-export const BALKEN_Y = 296;
+export const BALKEN_Y = 278;
 export const BODEN_Y = 330;
 /** Balkenmitte bewegt sich zwischen diesen Grenzen */
 export const BALKEN_MIN = 70;
@@ -24,7 +25,7 @@ export const KUGEL_MAX = 560;
 export const TEMPO_TASTE = 460;
 export const TEMPO_MAUS = 1000;
 /** Fallgeschwindigkeit und Abstand, von der ersten bis zur letzten Kugel */
-export const FALL = [150, 290] as const;
+export const FALL = [140, 270] as const;
 export const ABSTAND = [1.3, 0.7] as const;
 /** genau so viele Kugeln je Runde sind golden (nie die ersten zwei), und so viel schneller */
 export const GOLD = 5;

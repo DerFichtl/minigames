@@ -54,6 +54,7 @@ export const merken: MiniSpiel = {
               fx.funken(m.x, m.y, ['gut', 'hell', 'gold'], { anzahl: 24, tempo: 340, streuung: Math.PI });
               fx.popup(500, 60, 'plus', 'gut');
               fx.blitz('gut', 0.06);
+              a.zuschauer.jubeln(0.9);
               k.ton.spielen('perfekt', 1 + z.nr * 0.04);
               break;
             }
@@ -65,6 +66,7 @@ export const merken: MiniSpiel = {
                 fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
               }
               fx.popup(140, 120, 'minus', 'gefahr');
+              a.zuschauer.aergern(0.7);
               fx.wackler(x.leben === 0 ? 2 : 1);
               k.ton.spielen('fehler');
               break;

@@ -51,6 +51,7 @@ export const springen: MiniSpiel = {
               fx.popup(LAEUFER_X, fuss() - LAEUFER - 16, 'plus', 'hell');
               k.ton.spielen('treffer', 1 + z.frei * 0.02);
               if (z.frei % 5 === 0) {
+                a.figur.jubeln(0.5);
                 fx.funken(LAEUFER_X, fuss() - LAEUFER / 2, ['gold', 'hell'], { anzahl: 12 });
                 fx.welle(LAEUFER_X, fuss() - LAEUFER / 2, 'gold', 60);
               }
@@ -61,11 +62,13 @@ export const springen: MiniSpiel = {
               fx.popup(LAEUFER_X, fuss() - LAEUFER - 16, 'minus', 'gefahr');
               fx.wackler(2);
               a.feder.stoss(3);
+              a.figur.aergern();
               k.ton.spielen('fehler');
               break;
             case 'sturz':
               fx.splitter(LAEUFER_X, BODEN_Y, ['spieler', 'hell'], { anzahl: 12, winkel: -Math.PI / 2, streuung: 0.8, tempo: 220 });
               fx.popup(LAEUFER_X, BODEN_Y - 50, 'minus', 'gefahr');
+              a.figur.aergern(1);
               fx.wackler(2);
               k.ton.spielen('fehler');
               break;
@@ -78,6 +81,7 @@ export const springen: MiniSpiel = {
               break;
             case 'ziel':
               fx.konfetti(LAEUFER_X + 60, BODEN_Y - 80, ['gold', 'spieler', 'gut', 'hell']);
+              a.figur.jubeln(2);
               k.ton.spielen('muenze');
               k.ende({ punkte: x.punkte });
               break;

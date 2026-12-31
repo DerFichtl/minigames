@@ -37,12 +37,14 @@ export const auffangen: MiniSpiel = {
               break;
             }
             case 'verpasst':
+              a.figur.aergern(0.4);
               fx.splitter(x.x, BODEN_Y, x.gold ? 'gold' : 'gut', { anzahl: 10, tempo: 180, winkel: -Math.PI / 2, streuung: 1.1 });
               fx.welle(x.x, BODEN_Y, 'gefahr', 40, 0.35);
               fx.wackler(1);
               k.ton.spielen('fehler');
               break;
             case 'ende':
+              if (z.fehl === 0) a.figur.jubeln(2);
               if (z.fehl === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
               k.ende({ punkte: x.punkte });
               break;

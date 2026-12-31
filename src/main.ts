@@ -5,6 +5,7 @@ import { Huelle } from './kern/huelle';
 import { PALETTE } from './kern/palette';
 import { DT, starteSchleife } from './kern/schleife';
 import { startwertAus } from './kern/zufall';
+import { FigurBogen } from './muster/figurbogen';
 import { Muster } from './muster/muster';
 import { Auswahl } from './auswahl';
 import { Karte } from './map';
@@ -67,6 +68,8 @@ async function start(): Promise<void> {
   const spiel = spielMitId(p.get('spiel'));
   if (p.has('muster')) {
     szene = new Muster(effekte, startwert);
+  } else if (p.has('figur')) {
+    szene = new FigurBogen(effekte, startwert);
   } else if (spiel) {
     const auto = p.get('auto');
     szene = new Huelle(spiel, {

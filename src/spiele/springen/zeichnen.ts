@@ -1,20 +1,24 @@
 import type { Grafik } from '../../kern/buehne';
 import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { dreieck, kasten } from '../../kern/formen';
-import { farbe, PALETTE } from '../../kern/palette';
+import { FigurBewegung, SCHUTZ_DECKKRAFT, zeichneFigur } from '../../kern/figur';
+import { PALETTE } from '../../kern/palette';
 import { BODEN_Y, LAEUFER, LAEUFER_X, MUENZ_HOEHE, ZIEL_ABSTAND, type Zustand } from './logik';
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
   feder: Feder;
+  /** gemeinsame Spielfigur: Blinzeln, Freude, Ärger */
+  figur: FigurBewegung;
 }
 
 export function neueAnsicht(): Ansicht {
-  return { feder: new Feder(0, 300, 13) };
+  return { feder: new Feder(0, 300, 13), figur: new FigurBewegung() };
 }
 
 export function ansichtSchritt(a: Ansicht, dt: number): void {
   a.feder.schritt(dt);
+  a.figur.schritt(dt);
 }
 
 /** fester Pseudo-Zufall je Index (für die Hügel, ohne Zufallsquelle) */
@@ -115,10 +119,15 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     }
     g.translate(LAEUFER_X, fussY);
     g.scale(sb, sh);
-    g.fillStyle = geschuetzt ? farbe('spieler', 0.5) : PALETTE.spieler;
-    kasten(g, -LAEUFER / 2, -LAEUFER, LAEUFER, LAEUFER, 4);
-    g.fillStyle = PALETTE.nacht;
-    kasten(g, 2, -LAEUFER + 8, 10, 8, 3);
+    // Läufer = gemeinsame Spielfigur (Seite, blickt nach rechts)
+    zeichneFigur(g, {
+      x: 0,
+      y: 0,
+      groesse: LAEUFER,
+      stimmung: a.figur.stimmung(),
+      blinzeln: a.figur.werte().blinzeln,
+      deckkraft: geschuetzt ? SCHUTZ_DECKKRAFT : 1,
+    });
     g.restore();
   }
 

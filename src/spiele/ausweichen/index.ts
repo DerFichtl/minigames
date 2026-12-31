@@ -37,6 +37,7 @@ export const ausweichen: MiniSpiel = {
               k.muenze(SPUREN[x.spur], x.y);
               break;
             case 'treffer':
+              a.figur.aergern();
               fx.splitter(SPUREN[x.spur], SPIELER_Y, ['gefahr', 'spieler'], { anzahl: 16, tempo: 260, streuung: Math.PI });
               fx.welle(SPUREN[x.spur], SPIELER_Y + 10, 'gefahr', 60);
               fx.blitz('gefahr', 0.12);
@@ -45,6 +46,7 @@ export const ausweichen: MiniSpiel = {
               k.ton.spielen('fehler');
               break;
             case 'ende':
+              if (z.treffer === 0) a.figur.jubeln(2);
               if (z.treffer === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
               k.ende({ punkte: x.punkte });
               break;

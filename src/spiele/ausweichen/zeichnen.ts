@@ -1,6 +1,7 @@
 import type { Grafik } from '../../kern/buehne';
 import { Feder, spielMuenze, type Effekte } from '../../kern/effekte';
 import { kasten } from '../../kern/formen';
+import { FigurBewegung, zeichneFigur } from '../../kern/figur';
 import { farbe, PALETTE } from '../../kern/palette';
 import { BODEN_Y, SPIELER, SPIELER_Y, SPUR_B, SPUREN, type Zustand } from './logik';
 
@@ -13,16 +14,19 @@ export interface Ansicht {
   x: number;
   /** Stauchen beim Wechseln */
   feder: Feder;
+  /** gemeinsame Spielfigur: Blinzeln, Freude, Ärger */
+  figur: FigurBewegung;
   /** Spur leuchtet nach einem vorbeigefallenen Stein kurz auf */
   aufblitzen: number[];
 }
 
 export function neueAnsicht(): Ansicht {
-  return { x: SPUREN[1], feder: new Feder(0, 520, 16), aufblitzen: [0, 0, 0] };
+  return { x: SPUREN[1], feder: new Feder(0, 520, 16), figur: new FigurBewegung(), aufblitzen: [0, 0, 0] };
 }
 
 export function ansichtSchritt(a: Ansicht, z: Zustand, dt: number): void {
   a.feder.schritt(dt);
+  a.figur.schritt(dt);
   a.x += (SPUREN[z.spur] - a.x) * (1 - Math.pow(1e-12, dt));
   a.aufblitzen = a.aufblitzen.map((v) => Math.max(0, v - dt));
 }
@@ -89,16 +93,23 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   }
   g.restore();
 
-  // Spieler: Block in „spieler“, blinkt nach einem Treffer
+  // Spieler = gemeinsame Spielfigur (von vorne), blinkt nach einem Treffer
   const blink = z.schutz > 0 && Math.floor(z.schutz * 12) % 2 === 0;
   const [qb, qh] = a.feder.quetschung();
-  const b = SPIELER * qb;
-  const h = SPIELER * qh;
   fx.leuchten(g, a.x, SPIELER_Y + SPIELER / 2, 50, 'spieler', 0.55);
-  g.fillStyle = blink ? farbe('spieler', 0.35) : PALETTE.spieler;
-  kasten(g, a.x - b / 2, SPIELER_Y + SPIELER - h, b, h, 6);
-  g.fillStyle = PALETTE.tiefe;
-  kasten(g, a.x - 10, SPIELER_Y + SPIELER - h + 10, 20, 6, 3);
+  const w = a.figur.werte();
+  zeichneFigur(g, {
+    x: a.x,
+    y: SPIELER_Y + SPIELER,
+    groesse: SPIELER,
+    ansicht: 'vorne',
+    sb: qb,
+    sh: qh,
+    dx: w.dx,
+    blinzeln: w.blinzeln,
+    stimmung: a.figur.stimmung(),
+    deckkraft: blink ? 0.35 : 1,
+  });
 }
 
 /** Symbol für Titel-Tafel und Map: drei Spuren, Stein in der einen, Spieler weicht in die andere aus (etwa 80 × 80) */

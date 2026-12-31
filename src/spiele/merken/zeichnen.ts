@@ -1,6 +1,7 @@
 import type { Grafik } from '../../kern/buehne';
 import { easing, Feder, klemmen, type Effekte } from '../../kern/effekte';
 import { kasten, kreis } from '../../kern/formen';
+import { FigurBewegung, zeichneBewegteFigur } from '../../kern/figur';
 import { farbe, PALETTE } from '../../kern/palette';
 import { FELD, FEHLER_PAUSE, feldMitte, LEBEN, RASTER_Y, type Zustand } from './logik';
 
@@ -17,6 +18,8 @@ export interface Ansicht {
   rahmenSicht: number;
   /** Fortschritts-Punkte rechts: kurz aufpoppen */
   punktPuls: Feder[];
+  /** Spielfigur als Zuschauer links unten (Muster für Spiele ohne eigene Figur) */
+  zuschauer: FigurBewegung;
 }
 
 export function neueAnsicht(): Ansicht {
@@ -27,6 +30,7 @@ export function neueAnsicht(): Ansicht {
     rahmen: { ...feldMitte(4) },
     rahmenSicht: 0,
     punktPuls: Array.from({ length: 9 }, () => new Feder(0, 700, 14)),
+    zuschauer: new FigurBewegung(),
   };
 }
 
@@ -37,6 +41,7 @@ export function aufleuchten(a: Ansicht, f: number, farbe: Leucht, dauer: number)
 
 export function ansichtSchritt(a: Ansicht, z: Zustand, dt: number): void {
   for (const w of a.wackeln) w.schritt(dt);
+  a.zuschauer.schritt(dt);
   for (const p of a.puls) p.schritt(dt);
   for (const p of a.punktPuls) p.schritt(dt);
   for (const l of a.leuchten) l.zeit = Math.max(0, l.zeit - dt);
@@ -128,6 +133,11 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
       g.stroke();
     }
   }
+
+  // Zuschauer: kleine Spielfigur auf einem Sockel links unten, jubelt bei geschaffter Folge, ärgert sich bei Fehlern
+  g.fillStyle = PALETTE.linie;
+  kasten(g, 50, 324, 60, 8, 4);
+  zeichneBewegteFigur(g, { x: 80, y: 324, groesse: 28, ansicht: 'vorne' }, a.zuschauer);
 
   // Auswahlrahmen in „spieler“, nur wenn man tippen darf
   if (a.rahmenSicht > 0.01) {

@@ -2,6 +2,7 @@ import { BREITE, HOEHE, type Grafik } from './buehne';
 import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen, MUENZ_ZAEHLER } from './effekte';
 import { type Eingabe, leereEingabe } from './eingabe';
 import { farbe, type Farbe, PALETTE } from './palette';
+import { FigurBewegung, type Stimmung, zeichneBewegteFigur } from './figur';
 import { kasten, muenze, stern } from './formen';
 import type { MiniSpiel, Runde } from './spiel';
 import { DT } from './schleife';
@@ -117,6 +118,8 @@ export interface EndeDaten {
   sterneZeit: number;
   gewaehlt: 0 | 1;
   puls: number;
+  /** Spielfigur auf der Tafel (optional): freut sich bei ≥ 2 Sternen, ärgert sich bei 0 */
+  figur?: FigurBewegung;
 }
 
 /** Ende-Tafel: Punkte, Bestwert, Sterne, Münzen und XP, Knöpfe „Nochmal“ und „Zur Map“. */
@@ -127,6 +130,10 @@ export function endeTafelZeichnen(g: Grafik, d: EndeDaten, skala = 1): void {
   g.translate(-320, -180);
   tafel(g, 150, 30, 340, 300);
   text(g, d.titel, 320, 58, 18, 'hell', 'center', 0.7);
+  if (d.figur) {
+    const grund: Stimmung = d.a.sterne >= 2 ? 'freut' : d.a.sterne === 0 ? 'aergert' : 'normal';
+    zeichneBewegteFigur(g, { x: 204, y: 124, groesse: 40, ansicht: 'vorne', stimmung: grund }, d.figur);
+  }
   text(g, String(d.a.punkte), 320, 100, 52, 'hell');
   if (d.a.neuerBest) text(g, 'Neuer Bestwert', 320, 136, 16, 'gold');
   else text(g, `Bestwert ${Math.max(d.a.bestVorher, d.a.punkte)}`, 320, 136, 16, 'hell', 'center', 0.6);
@@ -241,6 +248,8 @@ export class Huelle {
   private sterneZeit = 0;
   private sterneGezeigt = 0;
   private tafelFeder = new Feder(0, 260, 16);
+  /** Spielfigur auf der Ende-Tafel */
+  private endeFigur = new FigurBewegung();
   private hinweis = { text: '', zeit: 0 };
   private autoZufall = neuerZufall(4242);
   /** Spielzeit der letzten Runde in Sekunden */
@@ -324,6 +333,9 @@ export class Huelle {
     this.tafelFeder = new Feder(1, 260, 16);
     this.tafelFeder.wert = this.o.effekte ? 0.6 : 1;
     this.ton.spielen('ende');
+    this.endeFigur = new FigurBewegung();
+    if (this.abrechnung.sterne >= 2) this.endeFigur.jubeln(1.2);
+    else if (this.abrechnung.sterne === 0) this.endeFigur.aergern(0.8);
     this.wechsel('ende');
   }
 
@@ -368,6 +380,7 @@ export class Huelle {
       }
       case 'ende': {
         this.effekte.schritt(DT);
+        this.endeFigur.schritt(DT);
         this.tafelFeder.schritt(DT);
         this.sterneZeit += DT * (this.o.effekte ? 2.5 : 100);
         const a = this.abrechnung!;
@@ -438,6 +451,7 @@ export class Huelle {
           sterneZeit: this.sterneZeit,
           gewaehlt: this.gewaehlt,
           puls: this.o.effekte ? 0.5 + 0.5 * Math.sin(this.zeit * 5) : 0,
+          figur: this.endeFigur,
         },
         this.tafelFeder.wert,
       );
