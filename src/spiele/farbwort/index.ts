@@ -4,7 +4,7 @@ import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const farbwort: MiniSpiel = {
   id: 'farbwort',
-  titel: 'Farbwort',
+  titel: 'Farbe oder Form',
   regel: 'Wähle das Feld mit gleicher Farbe oder Form, wie das Zeichen zeigt.',
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,

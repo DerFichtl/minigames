@@ -1,5 +1,5 @@
 /**
- * Farbwort – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
+ * Farbe oder Form (id farbwort) – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Altes Spiel: Farbwort auf andersfarbigem Grund (Stroop). Neu ohne Schrift: Oben erscheint eine Form in einer Farbe,
  * ein Zeichen sagt, was zählt: die Farbe oder die Form. Unten vier Felder; genau eines hat die gleiche Farbe,
  * genau eines die gleiche Form. Das jeweils andere ist die Falle. Die Regel wechselt immer wieder.
