@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 
 function fehlerSammeln(page: Page): string[] {
   const f: string[] = [];
@@ -14,18 +15,19 @@ test('Stapeln läuft in Echtzeit: Leertaste startet, Block fällt', async ({ pag
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=stapeln&leer&seed=2');
   expect((await info(page))?.phase).toBe('titel');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await info(page))?.phase).toBe('spiel');
-  await page.waitForTimeout(700);
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await info(page))?.fortschritt?.[0], { timeout: 5000 }).toBe(1);
+  await echtzeitStart(page);
+  // Enter, bis ein Block gefallen ist (Drücke während Blende oder Einflug werden verschluckt)
+  await bisEsWirkt(
+    () => page.keyboard.press('Enter'),
+    async () => ((await info(page))?.fortschritt?.[0] ?? 0) >= 1,
+  );
   // Pause mit P, weiter mit Leertaste
   await page.keyboard.press('KeyP');
   await expect.poll(async () => (await info(page))?.phase).toBe('pause');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await info(page))?.phase).toBe('spiel');
+  await bisEsWirkt(
+    () => page.keyboard.press('Space'),
+    async () => (await info(page))?.phase === 'spiel',
+  );
   expect(fehler).toEqual([]);
 });
 

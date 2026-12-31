@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 
 function fehlerSammeln(page: Page): string[] {
   const f: string[] = [];
@@ -17,12 +18,11 @@ test('Stopp! läuft in Echtzeit: Leertaste startet, Enter hält einen Block an',
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=stopp&leer&seed=2');
   expect((await lesen(page)).phase).toBe('titel');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await lesen(page)).phase).toBe('spiel');
-  await page.waitForTimeout(900);
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await lesen(page)).fortschritt[0], { timeout: 5000 }).toBe(1);
+  await echtzeitStart(page);
+  await bisEsWirkt(
+    () => page.keyboard.press('Enter'),
+    async () => (await lesen(page)).fortschritt[0] >= 1,
+  );
   expect(fehler).toEqual([]);
 });
 

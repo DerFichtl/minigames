@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { BAHN_Y, STELLE_B } from '../../src/spiele/luecken/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -37,12 +38,12 @@ async function spielen(page: Page, loesen: (x: number) => Promise<void>): Promis
 test('Lücken stopfen läuft in Echtzeit: Start, Bahn läuft', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=luecken&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await lesen(page)).phase).toBe('spiel');
-  await expect.poll(async () => (await lesen(page)).spiel?.gewaehlt ?? -1, { timeout: 5000 }).toBeGreaterThanOrEqual(0);
-  await page.keyboard.press('Enter');
-  await expect.poll(async () => (await lesen(page)).punkte).toBeGreaterThanOrEqual(1);
+  await echtzeitStart(page);
+  await expect.poll(async () => (await lesen(page)).spiel?.gewaehlt ?? -1, { timeout: 10_000 }).toBeGreaterThanOrEqual(0);
+  await bisEsWirkt(
+    () => page.keyboard.press('Enter'),
+    async () => (await lesen(page)).punkte >= 1,
+  );
   expect(fehler).toEqual([]);
 });
 

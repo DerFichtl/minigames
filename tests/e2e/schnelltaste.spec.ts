@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { FELDER } from '../../src/spiele/schnelltaste/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -36,13 +37,15 @@ async function aufPfeilWarten(page: Page): Promise<0 | 1 | 2 | 3 | null> {
 test('Schnelltaste läuft in Echtzeit: Start, Pfeiltaste zählt', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=schnelltaste&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await lesen(page)).phase).toBe('spiel');
-  await expect.poll(async () => (await lesen(page)).spiel?.richtung ?? null, { timeout: 5000 }).not.toBeNull();
-  const r = (await lesen(page)).spiel!.richtung!;
-  await page.keyboard.press(TASTEN[r]);
-  await expect.poll(async () => (await lesen(page)).spiel?.ergebnisse.length).toBe(1);
+  await echtzeitStart(page);
+  await bisEsWirkt(
+    async () => {
+      await expect.poll(async () => (await lesen(page)).spiel?.richtung ?? null, { timeout: 10_000 }).not.toBeNull();
+      const r = (await lesen(page)).spiel?.richtung;
+      if (r !== null && r !== undefined) await page.keyboard.press(TASTEN[r]);
+    },
+    async () => ((await lesen(page)).spiel?.ergebnisse.length ?? 0) >= 1,
+  );
   expect(['schnell', 'gut', 'langsam']).toContain((await lesen(page)).spiel!.ergebnisse[0]);
   expect(fehler).toEqual([]);
 });

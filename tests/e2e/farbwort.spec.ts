@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { feldMitte } from '../../src/spiele/farbwort/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -30,12 +31,16 @@ const fi = async (p: Page) => (await info(p)) as unknown as FInfo;
 test('Farbwort in Echtzeit: Start, Zifferntaste wählt richtig', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=farbwort&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await fi(page)).spiel?.phase, { timeout: 5000 }).toBe('aufgabe');
-  const r = (await fi(page)).spiel!.aufgabe!.richtig;
-  await page.keyboard.press(`Digit${r + 1}`);
-  await expect.poll(async () => (await fi(page)).spiel?.richtigAnz).toBe(1);
+  await echtzeitStart(page);
+  // richtige Zifferntaste für die gerade sichtbare Aufgabe, bis eine Antwort als richtig zählt
+  await bisEsWirkt(
+    async () => {
+      await expect.poll(async () => (await fi(page)).spiel?.phase, { timeout: 10_000 }).toBe('aufgabe');
+      const r = (await fi(page)).spiel?.aufgabe?.richtig;
+      if (r !== undefined) await page.keyboard.press(`Digit${r + 1}`);
+    },
+    async () => ((await fi(page)).spiel?.richtigAnz ?? 0) >= 1,
+  );
   expect(fehler).toEqual([]);
 });
 

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { feldMitte } from '../../src/spiele/merken/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -33,12 +34,18 @@ const mi = async (p: Page) => (await info(p)) as unknown as MInfo;
 test('Merken in Echtzeit: Start, Folge per Zifferntasten', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=merken&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
+  await echtzeitStart(page);
   await expect.poll(async () => (await mi(page)).spiel?.phase, { timeout: 8000 }).toBe('eingabe');
-  for (const f of (await mi(page)).spiel!.folge) {
-    await page.keyboard.press(`Digit${f + 1}`);
-    await page.waitForTimeout(80);
+  // je Feld: Ziffer drücken, bis die Eingabe weiterrückt (bei wenigen Bildern pro Sekunde könnten zwei Drücke in einen Schritt fallen)
+  const folge = (await mi(page)).spiel!.folge;
+  for (let k = 0; k < folge.length; k++) {
+    await bisEsWirkt(
+      () => page.keyboard.press(`Digit${folge[k] + 1}`),
+      async () => {
+        const s = (await mi(page)).spiel!;
+        return s.pos > k || s.geschafft >= 1;
+      },
+    );
   }
   await expect.poll(async () => (await mi(page)).spiel?.geschafft).toBe(1);
   expect((await mi(page)).punkte).toBe(3);

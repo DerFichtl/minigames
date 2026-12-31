@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 import { SPUR_Y } from '../../src/spiele/spurwechsel/logik';
 
 function fehlerSammeln(page: Page): string[] {
@@ -44,13 +45,12 @@ async function spielen(page: Page, waehlen: (von: number, nach: number) => Promi
 test('Spurwechsel läuft in Echtzeit: Start, Pfeil hoch wechselt die Spur', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=spurwechsel&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await lesen(page)).phase).toBe('spiel');
-  // Blende abwarten (solange sie läuft, nimmt das Spiel keine Eingabe)
-  await page.waitForTimeout(900);
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(async () => (await lesen(page)).spiel?.spur).toBe(0);
+  await echtzeitStart(page);
+  // Pfeil hoch, bis die Spur wechselt (während der Blende nimmt das Spiel keine Eingabe)
+  await bisEsWirkt(
+    () => page.keyboard.press('ArrowUp'),
+    async () => (await lesen(page)).spiel?.spur === 0,
+  );
   expect(fehler).toEqual([]);
 });
 

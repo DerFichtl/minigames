@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { bisEsWirkt, echtzeitStart } from './hilfen';
 
 function fehlerSammeln(page: Page): string[] {
   const f: string[] = [];
@@ -37,12 +38,15 @@ async function spielen(page: Page, druecken: () => Promise<void>, loslassen: () 
 test('Springen läuft in Echtzeit: Leertaste startet und springt', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=springen&leer&seed=2');
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Space');
-  await expect.poll(async () => (await lesen(page)).phase).toBe('spiel');
-  await page.waitForTimeout(700);
-  await page.keyboard.down('Space');
-  await expect.poll(async () => (await lesen(page)).spiel?.amBoden, { timeout: 3000 }).toBe(false);
+  await echtzeitStart(page);
+  // Leertaste drücken und halten, bis der Läufer abhebt (loslassen und neu drücken, falls verschluckt)
+  await bisEsWirkt(
+    async () => {
+      await page.keyboard.up('Space');
+      await page.keyboard.down('Space');
+    },
+    async () => (await lesen(page)).spiel?.amBoden === false,
+  );
   await page.keyboard.up('Space');
   expect(fehler).toEqual([]);
 });
