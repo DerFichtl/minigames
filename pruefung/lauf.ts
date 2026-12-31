@@ -54,7 +54,11 @@ export function zufallsLauf(spiel: MiniSpiel, startwert: number, grenze = 120): 
       const e = leereEingabe();
       e.aktion = z.chance(0.03);
       e.aktionGehalten = e.aktion;
-      if (z.chance(0.05)) e.richtung = { x: z.ganz(-1, 1), y: z.ganz(-1, 1) };
+      if (z.chance(0.05)) {
+        e.richtung = { x: z.ganz(-1, 1), y: z.ganz(-1, 1) };
+        e.richtungNeu = { ...e.richtung };
+      }
+      e.klick = e.aktion && z.chance(0.5);
       e.zeiger = { x: z.bereich(0, 640), y: z.bereich(0, 360), aktiv: true };
       runde.schritt(DT, e);
       if (Math.round(t / DT) % 6 === 0) runde.zeichnen(g);

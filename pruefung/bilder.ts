@@ -46,6 +46,13 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(2)(j, v) && (j?.punkte ?? 0) >= 6,
     nach: Number(process.env.NACH ?? 7),
   },
+  schnelltaste: {
+    alt: 'game2-spiel.png',
+    altName: 'game2',
+    // schneller Druck (Punkte +3) ab 9 Punkten, kurz danach (Funken, Welle, Feld leuchtet)
+    moment: (j, v) => sprung(3)(j, v) && (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 9),
+    nach: Number(process.env.NACH ?? 5),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
