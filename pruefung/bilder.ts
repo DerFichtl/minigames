@@ -75,6 +75,15 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => (j?.punkte ?? 0) < (v?.punkte ?? 0) && ab(4)(j),
     nach: Number(process.env.NACH ?? 6),
   },
+  spurwechsel: {
+    alt: 'game9-spiel.png',
+    altName: 'game9',
+    // Münze geholt (Punkte +1 ohne Reihe), wenn schon ein paar Punkte da sind
+    moment: (j, v) =>
+      sprung(1)(j, v) && (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 8) &&
+      ((j as { spiel?: { muenzen?: number } })?.spiel?.muenzen ?? 0) > ((v as { spiel?: { muenzen?: number } })?.spiel?.muenzen ?? 0),
+    nach: Number(process.env.NACH ?? 4),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
