@@ -2,6 +2,7 @@ import type { Grafik } from '../kern/buehne';
 import { easing, type Effekte, klemmen, mischen } from '../kern/effekte';
 import { kasten, kreis, muenze, stern } from '../kern/formen';
 import { tafel, text } from '../kern/huelle';
+import { FigurBewegung, zeichneBewegteFigur } from '../kern/figur';
 import { farbe, PALETTE } from '../kern/palette';
 import { freischaltbar, levelAus, levelFortschritt, type Stand } from '../kern/speicher';
 import type { MiniSpiel } from '../kern/spiel';
@@ -54,6 +55,13 @@ export interface Ansicht {
   huepf: number;
   /** so schnell zählt die Münz-Anzeige herunter (Münzen/s) */
   zaehlTempo: number;
+  /** gemeinsame Spielfigur: Blinzeln; Blickrichtung aus der letzten Bewegung */
+  figur: FigurBewegung;
+  figurX: number;
+  figurS: number;
+  blick: 1 | -1;
+  /** läuft gerade (dann von der Seite, sonst von vorne) */
+  laeuft: number;
 }
 
 export function neueAnsicht(n: number, muenzen: number): Ansicht {
@@ -65,6 +73,11 @@ export function neueAnsicht(n: number, muenzen: number): Ansicht {
     muenzenAnzeige: muenzen,
     huepf: 0,
     zaehlTempo: 30,
+    figur: new FigurBewegung(),
+    figurX: Number.NaN,
+    figurS: Number.NaN,
+    blick: 1,
+    laeuft: 0,
   };
 }
 
@@ -82,6 +95,8 @@ export function flugPunkt(o: Ort, t: number): { x: number; y: number } {
 export function ansichtSchritt(a: Ansicht, dt: number, zielMuenzen: number): void {
   a.zeit += dt;
   a.huepf = Math.max(0, a.huepf - dt * 4);
+  a.figur.schritt(dt);
+  a.laeuft = Math.max(0, a.laeuft - dt);
   for (let i = 0; i < a.leuchten.length; i++) a.leuchten[i] = Math.max(0, a.leuchten[i] - dt);
   for (const w of a.wackeln) {
     w.tempo += (-w.wert * 600 - w.tempo * 14) * dt;
@@ -298,19 +313,34 @@ export function zeichnen(
     }
   });
 
-  // Figur: Cyan-Kreis; am Ort wird er zum Ring um den Ort
+  // Figur: die gemeinsame Spielfigur läuft auf dem Weg (von der Seite), am Ort steht sie oben auf dem Ring (von vorne);
+  // der Ring um den Ort zeigt, welcher Ort gewählt ist
   const p = punktBei(orte, z.s);
   let naehe = 0;
   for (const o of orte) naehe = Math.max(naehe, 1 - Math.abs(o.s - z.s) / 24);
   naehe = easing.reinRaus(klemmen(naehe, 0, 1));
-  const ring = mischen(6, ORT_GROESSE + 6, naehe) + Math.sin(a.huepf * Math.PI) * 4;
-  const breite = mischen(12, 4, naehe);
-  fx.leuchten(g, p.x, p.y, 40 + naehe * 20, 'spieler', 0.7);
-  g.strokeStyle = PALETTE.spieler;
-  g.lineWidth = breite;
-  g.beginPath();
-  g.arc(p.x, p.y, ring, 0, Math.PI * 2);
-  g.stroke();
+  if (Number.isFinite(a.figurX) && z.s !== a.figurS) {
+    a.laeuft = 0.15;
+    if (Math.abs(p.x - a.figurX) > 0.05) a.blick = p.x > a.figurX ? 1 : -1;
+  }
+  a.figurX = p.x;
+  a.figurS = z.s;
+  if (naehe > 0.01) {
+    const ring = ORT_GROESSE + 6 + Math.sin(a.huepf * Math.PI) * 3;
+    g.strokeStyle = farbe('spieler', naehe);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const fussY = p.y + 8 - naehe * (ORT_GROESSE + 10);
+  const hupf = -Math.sin(a.huepf * Math.PI) * 10;
+  fx.leuchten(g, p.x, fussY - 9, 30, 'spieler', 0.6);
+  zeichneBewegteFigur(
+    g,
+    { x: p.x, y: fussY, groesse: 16, ansicht: a.laeuft > 0 ? 'seite' : 'vorne', blick: a.blick, dy: hupf, stimmung: a.huepf > 0 ? 'freut' : 'normal' },
+    a.figur,
+  );
 }
 
 /** fliegende Münzen (über der Leiste, weil sie dort starten) */
