@@ -1,12 +1,13 @@
 import type { MiniSpiel } from '../kern/spiel';
 import { fangmich } from './fangmich';
 import { klickjagd } from './klickjagd';
+import { springen } from './springen';
 import { stapeln } from './stapeln';
 import { schnelltaste } from './schnelltaste';
 import { stopp } from './stopp';
 
 /** Alle Spiele (Reihenfolge wie in ERHEBUNG.md). */
-export const SPIELE: MiniSpiel[] = [stapeln, stopp, schnelltaste, fangmich, klickjagd];
+export const SPIELE: MiniSpiel[] = [stapeln, stopp, schnelltaste, fangmich, klickjagd, springen];
 
 export function spielMitId(id: string | null): MiniSpiel | undefined {
   return SPIELE.find((s) => s.id === id);

@@ -60,6 +60,14 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 6))(j),
     nach: Number(process.env.NACH ?? 34),
   },
+  springen: {
+    alt: 'game13-spiel.png',
+    altName: 'game13',
+    // Läufer im Sprung über einem Loch, nach ein paar Punkten (Staub vom Absprung noch zu sehen)
+    moment: (j) =>
+      (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 6) && (j as { spiel?: { ueberLoch?: boolean } })?.spiel?.ueberLoch === true,
+    nach: Number(process.env.NACH ?? 0),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');

@@ -323,9 +323,13 @@ export class Huelle {
         if (this.o.autospiel && !blendeLaeuft) {
           ein = leereEingabe();
           const d = this.o.autospiel === 'demo' ? (this.runde.demo?.() ?? false) : this.autoZufall.chance(0.02);
-          if (typeof d === 'boolean') ein.aktion = d;
-          else Object.assign(ein, d);
-          ein.aktionGehalten = ein.aktion;
+          if (typeof d === 'boolean') {
+            ein.aktion = d;
+            ein.aktionGehalten = d;
+          } else {
+            Object.assign(ein, d);
+            if (d.aktionGehalten === undefined) ein.aktionGehalten = ein.aktion;
+          }
         }
         if (this.endeWartet < 0) this.rundenDauer += DT;
         this.runde.schritt(DT, this.endeWartet >= 0 ? leereEingabe() : ein);
