@@ -2,21 +2,22 @@ import type { MiniSpiel, Runde } from '../../kern/spiel';
 import { AUFGABEN, feldMitte, neuerZustand, schritt, STERNE, VORLAGE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
+/** id bleibt „farbwort“ (Speicherstand); Titel und Regel sind neu und einfacher. */
 export const farbwort: MiniSpiel = {
   id: 'farbwort',
-  titel: 'Farbe oder Form',
-  regel: 'Wähle das Feld mit gleicher Farbe oder Form, wie das Zeichen zeigt.',
+  titel: 'Gleiche Farbe',
+  regel: 'Tipp die gleiche Farbe.',
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
   steuerung: 'Klick · Tasten 1–4 · ← → + Leertaste',
   symbol,
   neu(k): Runde {
     const r = k.zufall;
-    const z = neuerZustand(r);
-    const a = neueAnsicht(z.plan[0]);
+    const z = neuerZustand();
+    const a = neueAnsicht();
     const fx = k.effekte;
-    // Demo-Spieler: antwortet nach 0,5–0,9 s, tappt jede 7. Aufgabe in die Falle
-    let demoReaktion = 0.7;
+    // Demo-Spieler: antwortet nach 0,45–0,9 s, jede 7. Aufgabe daneben
+    let demoReaktion = 0.6;
     return {
       schritt(dt, e) {
         const ev = schritt(z, dt, e, r);
@@ -26,15 +27,8 @@ export const farbwort: MiniSpiel = {
             case 'neu':
               a.vorlage.wert = -40;
               a.vorlage.tempo = 0;
-              demoReaktion = r.bereich(0.5, 0.9) + (x.wechsel ? 0.3 : 0);
-              if (x.wechsel) {
-                a.regel = x.regel;
-                a.wechselZeit = 0;
-                a.zeichen.stoss(40);
-                fx.welle(VORLAGE.x - 130, VORLAGE.y, 'gold', 70, 0.35);
-                fx.welle(VORLAGE.x + 130, VORLAGE.y, 'gold', 70, 0.35);
-                k.ton.spielen('start', 1.2);
-              } else k.ton.spielen('klick', 0.8);
+              demoReaktion = r.bereich(0.45, 0.9);
+              k.ton.spielen('klick', 0.8);
               break;
             case 'richtig': {
               const m = feldMitte(x.feld);
@@ -61,7 +55,7 @@ export const farbwort: MiniSpiel = {
               break;
             }
             case 'zeit':
-              fx.popup(VORLAGE.x, VORLAGE.y - 80, 'minus', 'gefahr');
+              fx.popup(VORLAGE.x, VORLAGE.y - 84, 'minus', 'gefahr');
               fx.wackler(1);
               k.ton.spielen('fehler');
               break;
@@ -81,7 +75,7 @@ export const farbwort: MiniSpiel = {
       demo() {
         const auf = z.aufgabe;
         if (z.phase !== 'aufgabe' || !auf || auf.alter < demoReaktion) return false;
-        const f = z.nr % 7 === 0 ? auf.falle : auf.richtig;
+        const f = z.nr % 7 === 0 ? (auf.richtig + 1) % 4 : auf.richtig;
         return { aktion: true, klick: true, zeiger: { ...feldMitte(f), aktiv: true } };
       },
       info() {
@@ -92,7 +86,7 @@ export const farbwort: MiniSpiel = {
           auswahl: z.auswahl,
           richtigAnz: z.richtigAnz,
           fehl: z.fehl,
-          aufgabe: auf ? { regel: auf.regel, richtig: auf.richtig, falle: auf.falle, alter: auf.alter, wechsel: auf.wechsel } : null,
+          aufgabe: auf ? { richtig: auf.richtig, alter: auf.alter, farbe: auf.farbe, form: auf.form } : null,
         };
       },
     };

@@ -23,12 +23,12 @@ interface FInfo {
     auswahl: number;
     richtigAnz: number;
     fehl: number;
-    aufgabe: { regel: string; richtig: number; falle: number; alter: number; wechsel: boolean } | null;
+    aufgabe: { richtig: number; alter: number; farbe: string; form: string } | null;
   } | null;
 }
 const fi = async (p: Page) => (await info(p)) as unknown as FInfo;
 
-test('Farbwort in Echtzeit: Start, Zifferntaste wählt richtig', async ({ page }) => {
+test('Gleiche Farbe in Echtzeit: Start, Zifferntaste wählt richtig', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=farbwort&leer&seed=2');
   await echtzeitStart(page);
@@ -44,7 +44,7 @@ test('Farbwort in Echtzeit: Start, Zifferntaste wählt richtig', async ({ page }
   expect(fehler).toEqual([]);
 });
 
-test('Farbwort nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ page }) => {
+test('Gleiche Farbe nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -54,11 +54,11 @@ test('Farbwort nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ pag
   expect((await fi(page)).phase).toBe('spiel');
   let n = 0;
   let art = 0;
-  const regeln = new Set<string>();
+  const formen = new Set<string>();
   while ((await fi(page)).phase === 'spiel' && n < 800) {
     const s = (await fi(page)).spiel!;
     if (s.phase === 'aufgabe' && s.aufgabe && s.aufgabe.alter > 0.4) {
-      regeln.add(s.aufgabe.regel);
+      formen.add(s.aufgabe.form);
       const f = s.aufgabe.richtig;
       if (art % 2 === 0) await page.keyboard.press(`Digit${f + 1}`);
       else {
@@ -79,7 +79,7 @@ test('Farbwort nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ pag
   const i = await fi(page);
   expect(i.phase).toBe('ende');
   expect(i.spiel!.richtigAnz).toBe(16);
-  expect(regeln.size).toBe(2);
+  expect(formen.size).toBeGreaterThan(1);
   expect(i.rundenDauer).toBeGreaterThan(10);
   expect(i.rundenDauer).toBeLessThan(60);
   expect(i.sterne).toBe(3);
@@ -88,7 +88,7 @@ test('Farbwort nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ pag
   expect(fehler).toEqual([]);
 });
 
-test('Farbwort nur mit der Maus: Falle, Ablauf, Treffer, Ende, „Nochmal“', async ({ page }) => {
+test('Gleiche Farbe nur mit der Maus: falsch, Ablauf, Treffer, Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=5&leer');
@@ -100,9 +100,9 @@ test('Farbwort nur mit der Maus: Falle, Ablauf, Treffer, Ende, „Nochmal“', a
   while ((await fi(page)).phase === 'spiel' && n < 800) {
     const s = (await fi(page)).spiel!;
     if (s.phase === 'aufgabe' && s.aufgabe && s.aufgabe.alter > 0.4) {
-      // Aufgabe 1: in die Falle; jede 5.: ablaufen lassen; sonst richtig
+      // Aufgabe 1: falsche Farbe; jede 5.: ablaufen lassen; sonst richtig
       if (s.nr === 1) {
-        const m = feldMitte(s.aufgabe.falle);
+        const m = feldMitte((s.aufgabe.richtig + 1) % 4);
         await page.mouse.click(m.x, m.y);
       } else if (s.nr % 5 !== 0) {
         const m = feldMitte(s.aufgabe.richtig);
@@ -126,7 +126,7 @@ test('Farbwort nur mit der Maus: Falle, Ablauf, Treffer, Ende, „Nochmal“', a
   expect(fehler).toEqual([]);
 });
 
-test('Farbwort: Demo-Spieler beendet eine Runde mit Sternen', async ({ page }) => {
+test('Gleiche Farbe: Demo-Spieler beendet eine Runde mit Sternen', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=1&leer&auto=demo');
   await schritte(page, 20);

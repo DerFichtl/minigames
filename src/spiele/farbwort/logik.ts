@@ -1,8 +1,8 @@
 /**
- * Farbe oder Form (id farbwort) – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
- * Altes Spiel: Farbwort auf andersfarbigem Grund (Stroop). Neu ohne Schrift: Oben erscheint eine Form in einer Farbe,
- * ein Zeichen sagt, was zählt: die Farbe oder die Form. Unten vier Felder; genau eines hat die gleiche Farbe,
- * genau eines die gleiche Form. Das jeweils andere ist die Falle. Die Regel wechselt immer wieder.
+ * Gleiche Farbe (id farbwort, wegen Speicherstand) – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
+ * Altes Spiel: Farbwort auf andersfarbigem Grund. Neu, ganz einfach und ohne Schrift: Oben eine große Form in einer Farbe,
+ * unten vier gleiche Kreise in den vier Farben. Tipp den Kreis mit der gleichen Farbe. Die Form oben wechselt nur
+ * als leichte Ablenkung, die Reihenfolge der Farben unten wechselt jede Aufgabe. 16 Aufgaben, die Zeit je Aufgabe sinkt.
  * Wählen: Klick, Zifferntaste 1–4 oder Pfeile links/rechts + Aktion.
  */
 import type { Eingabe } from '../../kern/eingabe';
@@ -12,24 +12,17 @@ export const FORMEN = ['kreis', 'quadrat', 'dreieck'] as const;
 export const FARBEN = ['spieler', 'gold', 'gefahr', 'gut'] as const;
 export type Form = (typeof FORMEN)[number];
 export type FFarbe = (typeof FARBEN)[number];
-export type Regel = 'farbe' | 'form';
-export interface Ding {
-  form: Form;
-  farbe: FFarbe;
-}
 
 export const AUFGABEN = 16;
 /** Zeit je Aufgabe: sinkt von ZEIT_START bis ZEIT_MIN */
-export const ZEIT_START = 2.8;
-export const ZEIT_MINUS = 0.06;
-export const ZEIT_MIN = 1.9;
+export const ZEIT_START = 2.4;
+export const ZEIT_MINUS = 0.07;
+export const ZEIT_MIN = 1.3;
 /** Antwort bis zu dieser Zeit = schnell (+2) */
-export const SCHNELL = 1.0;
+export const SCHNELL = 0.8;
 export const PAUSE = 0.35;
 /** nach der Antwort: richtiges Feld zeigen */
-export const ZEIGEN = 0.5;
-/** nach einem Regelwechsel etwas mehr Zeit zum Umdenken */
-export const WECHSEL_EXTRA = 0.4;
+export const ZEIGEN = 0.45;
 
 /** Antwortfelder unten */
 export const FELD = 80;
@@ -40,15 +33,15 @@ export const FELDER_Y = 240;
 export const VORLAGE = { x: 320, y: 110 };
 
 export interface Aufgabe {
-  ziel: Ding;
-  regel: Regel;
-  antworten: Ding[];
-  /** Index der richtigen Antwort und der Falle (gleiches anderes Merkmal) */
+  /** Form und Farbe oben */
+  form: Form;
+  farbe: FFarbe;
+  /** Farben der vier Kreise unten, von links */
+  farben: FFarbe[];
+  /** Index des Kreises mit der gleichen Farbe */
   richtig: number;
-  falle: number;
   zeit: number;
   alter: number;
-  wechsel: boolean;
 }
 
 export interface Zustand {
@@ -58,20 +51,21 @@ export interface Zustand {
   nr: number;
   auswahl: number;
   letzterZeiger: { x: number; y: number } | null;
-  /** Regel-Plan: Regel für jede Aufgabe */
-  plan: Regel[];
   richtigAnz: number;
   schnell: number;
   fehl: number;
   punkte: number;
   /** letzte Wahl (für die Anzeige in der Phase „zeigen“), -1 = Zeit abgelaufen */
   gewaehlt: number;
+  /** Farben der vorigen Aufgabe (die neue Reihenfolge ist immer anders) */
+  vorher: FFarbe[];
+  vorherRichtig: number;
 }
 
 export type Ereignis =
-  | { art: 'neu'; regel: Regel; wechsel: boolean; zeit: number }
+  | { art: 'neu'; zeit: number }
   | { art: 'richtig'; feld: number; schnell: boolean }
-  | { art: 'falsch'; feld: number; richtig: number; falle: boolean }
+  | { art: 'falsch'; feld: number; richtig: number }
   | { art: 'zeit'; richtig: number }
   | { art: 'ende'; punkte: number };
 
@@ -100,47 +94,16 @@ function mischen<T>(l: T[], r: Zufall): T[] {
   return l;
 }
 
-/** Regel-Plan: Blöcke von 2–4 Aufgaben, abwechselnd; jede Regel kommt oft genug vor */
-export function regelPlan(r: Zufall): Regel[] {
-  const plan: Regel[] = [];
-  let regel: Regel = r.chance(0.5) ? 'farbe' : 'form';
-  while (plan.length < AUFGABEN) {
-    const n = r.ganz(2, 4);
-    for (let i = 0; i < n && plan.length < AUFGABEN; i++) plan.push(regel);
-    regel = regel === 'farbe' ? 'form' : 'farbe';
-  }
-  return plan;
+/** neue Aufgabe: Reihenfolge der Farben anders als zuvor, die gesuchte Farbe steht nicht am selben Platz wie zuvor */
+export function neueAufgabe(nr: number, vorher: FFarbe[], vorherRichtig: number, r: Zufall): Aufgabe {
+  const farbe = r.wahl(FARBEN);
+  let farben = mischen([...FARBEN], r);
+  for (let i = 0; i < 20 && (farben.join() === vorher.join() || farben.indexOf(farbe) === vorherRichtig); i++)
+    farben = mischen([...FARBEN], r);
+  return { form: r.wahl(FORMEN), farbe, farben, richtig: farben.indexOf(farbe), zeit: zeitFuer(nr), alter: 0 };
 }
 
-/**
- * Vier Antworten: A = gleiche Farbe (andere Form), B = gleiche Form (andere Farbe),
- * C, D = weder noch. So hat genau eine Antwort die Farbe und genau eine die Form der Vorlage.
- */
-export function neueAufgabe(nr: number, regel: Regel, wechsel: boolean, r: Zufall): Aufgabe {
-  const ziel: Ding = { form: r.wahl(FORMEN), farbe: r.wahl(FARBEN) };
-  const andereFormen = FORMEN.filter((f) => f !== ziel.form);
-  const andereFarben = mischen(FARBEN.filter((f) => f !== ziel.farbe), r);
-  const a: Ding = { form: r.wahl(andereFormen), farbe: ziel.farbe };
-  const b: Ding = { form: ziel.form, farbe: andereFarben[0] };
-  const c: Ding = { form: andereFormen[0], farbe: andereFarben[1] };
-  const d: Ding = { form: andereFormen[1], farbe: andereFarben[2] };
-  const liste = mischen([a, b, c, d], r);
-  const ia = liste.indexOf(a);
-  const ib = liste.indexOf(b);
-  const zeit = zeitFuer(nr) + (wechsel ? WECHSEL_EXTRA : 0);
-  return {
-    ziel,
-    regel,
-    antworten: liste,
-    richtig: regel === 'farbe' ? ia : ib,
-    falle: regel === 'farbe' ? ib : ia,
-    zeit,
-    alter: 0,
-    wechsel,
-  };
-}
-
-export function neuerZustand(r: Zufall): Zustand {
+export function neuerZustand(): Zustand {
   return {
     phase: 'pause',
     phaseZeit: 0,
@@ -148,12 +111,13 @@ export function neuerZustand(r: Zufall): Zustand {
     nr: 0,
     auswahl: 0,
     letzterZeiger: null,
-    plan: regelPlan(r),
     richtigAnz: 0,
     schnell: 0,
     fehl: 0,
     punkte: 0,
     gewaehlt: -1,
+    vorher: [],
+    vorherRichtig: -1,
   };
 }
 
@@ -185,13 +149,13 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     case 'pause':
       if (z.phaseZeit >= PAUSE) {
         z.nr++;
-        const regel = z.plan[z.nr - 1];
-        const wechsel = z.nr > 1 && regel !== z.plan[z.nr - 2];
-        z.aufgabe = neueAufgabe(z.nr, regel, wechsel, r);
+        z.aufgabe = neueAufgabe(z.nr, z.vorher, z.vorherRichtig, r);
+        z.vorher = z.aufgabe.farben;
+        z.vorherRichtig = z.aufgabe.richtig;
         z.phase = 'aufgabe';
         z.phaseZeit = 0;
         z.gewaehlt = -1;
-        ev.push({ art: 'neu', regel, wechsel, zeit: z.aufgabe.zeit });
+        ev.push({ art: 'neu', zeit: z.aufgabe.zeit });
       }
       break;
     case 'aufgabe': {
@@ -206,7 +170,7 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
           ev.push({ art: 'richtig', feld: wahl, schnell });
         } else {
           z.fehl++;
-          ev.push({ art: 'falsch', feld: wahl, richtig: a.richtig, falle: wahl === a.falle });
+          ev.push({ art: 'falsch', feld: wahl, richtig: a.richtig });
         }
         z.phase = 'zeigen';
         z.phaseZeit = 0;
@@ -223,8 +187,8 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     }
     case 'zeigen':
       if (z.phaseZeit >= ZEIGEN) {
-        z.aufgabe = null;
         z.phaseZeit = 0;
+        z.aufgabe = null;
         if (z.nr >= AUFGABEN) {
           z.phase = 'fertig';
           ev.push({ art: 'ende', punkte: z.punkte });
@@ -238,12 +202,11 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
 /** 0–1: wie viel Zeit für die Aufgabe noch bleibt */
 export function rest(z: Zustand): number {
   const a = z.aufgabe;
-  return a ? Math.max(0, 1 - a.alter / a.zeit) : 0;
+  return a && z.phase === 'aufgabe' ? Math.max(0, 1 - a.alter / a.zeit) : 0;
 }
 
 /**
- * Sterne (richtig +1, schnell bis 1 s +2, höchstens 32): 12 / 20 / 27.
- * Abgestimmt im Test: alles richtig in 0,8 s = 3 Sterne; alles richtig in 1,3 s = 1 Stern (16);
- * schnell, aber jede 4. Aufgabe in die Falle = 2 Sterne (24).
+ * Sterne (richtig +1, schnell bis 0,8 s +2, höchstens 32): 12 / 20 / 28.
+ * Test: alles richtig in 0,6 s = 3 Sterne; in 0,9 s = 1 Stern (16); schnell, aber jede 4. falsch = 2 Sterne (24).
  */
-export const STERNE: [number, number, number] = [12, 20, 27];
+export const STERNE: [number, number, number] = [12, 20, 28];
