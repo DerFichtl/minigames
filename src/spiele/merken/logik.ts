@@ -1,8 +1,9 @@
 /**
  * Merken – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Neun Felder im 3×3-Raster leuchten in einer Folge auf; danach die Folge nachspielen.
- * Jede geschaffte Folge ist um 1 länger (Start 3). Ein Fehler kostet ein Leben (3 Leben) und
- * spielt die gleiche Folge noch einmal vor. Wählen: Klick, Zifferntaste 1–9 oder Pfeile + Aktion.
+ * Endlos (T-104): jede geschaffte Folge ist um 1 länger (Start 3) und wird etwas schneller vorgespielt.
+ * Ein Fehler (falsches Feld oder zu lange gewartet) meldet „falsch“ – das Leben zieht die Runde (k.leben) ab –
+ * und spielt dieselbe Folge noch einmal vor. Wählen: Klick, Zifferntaste 1–9 oder Pfeile + Aktion.
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
@@ -12,13 +13,11 @@ export const LUECKE = 20;
 export const RASTER_X = 180;
 export const RASTER_Y = 60;
 
-/** Länge der ersten Folge und Anzahl Folgen (3, 4, … 9) */
+/** Länge der ersten Folge; danach je Folge +1, ohne Ende */
 export const START_LAENGE = 3;
-export const FOLGEN = 7;
-export const LEBEN = 3;
 /** Pause vor dem Vorspielen */
 export const VOR_PAUSE = 0.7;
-/** ein Feld leuchtet so lange, danach Lücke; ab Länge 6 etwas schneller */
+/** ein Feld leuchtet so lange, danach Lücke; je längere Folge etwas schneller (bis TAKT_MIN) */
 export const AN_ZEIT = 0.42;
 export const AUS_ZEIT = 0.16;
 /** nach geschaffter Folge bzw. nach Fehler */
@@ -26,11 +25,11 @@ export const GUT_PAUSE = 0.6;
 export const FEHLER_PAUSE = 1.1;
 /** so lange ohne Eingabe = Fehler (damit die Runde endet) */
 export const WARTE_MAX = 3;
-/** harte Grenze für die Runde (falls jemand sehr langsam, aber richtig spielt) */
-export const RUNDE_MAX = 58;
+/** schnellster Takt (Anteil von AN_ZEIT/AUS_ZEIT) */
+export const TAKT_MIN = 0.55;
 
 export interface Zustand {
-  phase: 'pause' | 'zeigen' | 'eingabe' | 'gut' | 'fehler' | 'fertig';
+  phase: 'pause' | 'zeigen' | 'eingabe' | 'gut' | 'fehler';
   phaseZeit: number;
   rundenZeit: number;
   folge: number[];
@@ -38,7 +37,6 @@ export interface Zustand {
   nr: number;
   /** so viele Felder der Folge sind schon richtig nachgespielt */
   pos: number;
-  leben: number;
   punkte: number;
   geschafft: number;
   fehl: number;
@@ -53,8 +51,7 @@ export type Ereignis =
   | { art: 'bereit' }
   | { art: 'tipp'; feld: number; index: number }
   | { art: 'folge'; laenge: number; punkte: number }
-  | { art: 'falsch'; feld: number; richtig: number; leben: number }
-  | { art: 'ende'; punkte: number };
+  | { art: 'falsch'; feld: number; richtig: number };
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu' | 'ziffer'>;
 
@@ -78,7 +75,7 @@ export const laengeFuer = (nr: number): number => START_LAENGE + nr - 1;
 
 /** Takt beim Vorspielen: lange Folgen etwas schneller */
 export function takt(laenge: number): { an: number; aus: number } {
-  const k = laenge >= 6 ? 0.8 : 1;
+  const k = Math.max(TAKT_MIN, 1 - 0.06 * (laenge - START_LAENGE));
   return { an: AN_ZEIT * k, aus: AUS_ZEIT * k };
 }
 
@@ -90,7 +87,6 @@ export function neuerZustand(): Zustand {
     folge: [],
     nr: 0,
     pos: 0,
-    leben: LEBEN,
     punkte: 0,
     geschafft: 0,
     fehl: 0,
@@ -119,16 +115,9 @@ function naechsteFolge(z: Zustand, r: Zufall): void {
   z.phaseZeit = 0;
 }
 
-function beenden(z: Zustand, ev: Ereignis[]): void {
-  z.phase = 'fertig';
-  z.zeigt = -1;
-  ev.push({ art: 'ende', punkte: z.punkte });
-}
-
 /** Ein fester Schritt. Gibt die Ereignisse zurück (für Effekte und Ton). */
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   if (z.nr === 0) naechsteFolge(z, r);
   z.phaseZeit += dt;
   z.rundenZeit += dt;
@@ -201,37 +190,29 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
       break;
     }
     case 'gut':
-      if (z.phaseZeit >= GUT_PAUSE) {
-        if (z.nr >= FOLGEN) beenden(z, ev);
-        else naechsteFolge(z, r);
-      }
+      if (z.phaseZeit >= GUT_PAUSE) naechsteFolge(z, r);
       break;
     case 'fehler':
       if (z.phaseZeit >= FEHLER_PAUSE) {
-        if (z.leben <= 0) beenden(z, ev);
-        else {
-          // dieselbe Folge noch einmal vorspielen
-          z.pos = 0;
-          z.phase = 'pause';
-          z.phaseZeit = 0;
-        }
+        // dieselbe Folge noch einmal vorspielen
+        z.pos = 0;
+        z.phase = 'pause';
+        z.phaseZeit = 0;
       }
       break;
   }
-  if ((z.phase as Zustand['phase']) !== 'fertig' && z.rundenZeit >= RUNDE_MAX) beenden(z, ev);
   return ev;
 }
 
 function fehler(z: Zustand, feld: number, richtig: number, ev: Ereignis[]): void {
-  z.leben--;
   z.fehl++;
-  ev.push({ art: 'falsch', feld, richtig, leben: z.leben });
+  ev.push({ art: 'falsch', feld, richtig });
   z.phase = 'fehler';
   z.phaseZeit = 0;
 }
 
 /**
- * Punkte = Summe der Längen aller geschafften Folgen (höchstens 3+4+…+9 = 42).
- * Sterne: 7 (Länge 3 und 4), 18 (bis Länge 6), 33 (bis Länge 8).
+ * Punkte = Summe der Längen aller geschafften Folgen.
+ * Sterne: 7 (Länge 3 und 4 geschafft, leicht), 25 (bis Länge 7), 42 (bis Länge 9 – guter Spieler nach ca. 60–75 s).
  */
-export const STERNE: [number, number, number] = [7, 18, 33];
+export const STERNE: [number, number, number] = [7, 25, 42];

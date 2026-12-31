@@ -13,7 +13,6 @@ export const NOCH_ALT = new Set<string>([
   'spurwechsel',
   'ausweichen',
   'auffangen',
-  'merken',
   'farbwort',
   'luecken',
   'anders',

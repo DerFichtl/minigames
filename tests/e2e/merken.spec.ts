@@ -18,12 +18,12 @@ interface MInfo {
   rundenDauer: number;
   sterne: number | null;
   fortschritt: [number, number] | null;
+  leben: { anzahl: number; max: number; geschuetzt: boolean };
   spiel: {
     phase: string;
     folge: number[];
     pos: number;
     nr: number;
-    leben: number;
     geschafft: number;
     fehl: number;
     auswahl: number;
@@ -52,7 +52,7 @@ test('Merken in Echtzeit: Start, Folge per Zifferntasten', async ({ page }) => {
   expect(fehler).toEqual([]);
 });
 
-test('Merken nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum Ende', async ({ page }) => {
+test('Merken nur mit Tastatur: Ziffern, Ziffernblock und Pfeile; ab Länge 7 falsch, 3 Leben weg, Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=merken&standbild&seed=3');
   await page.evaluate(() => localStorage.clear());
@@ -66,7 +66,8 @@ test('Merken nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum Ende', 
   while ((await mi(page)).phase === 'spiel' && n < 2000) {
     const s = (await mi(page)).spiel!;
     if (s.phase === 'eingabe') {
-      const f = s.folge[s.pos];
+      // bis Länge 6 richtig (3+4+5+6 = 18 Punkte), ab Länge 7 ein falsches Feld
+      const f = s.folge.length >= 7 ? (s.folge[s.pos] + 1) % 9 : s.folge[s.pos];
       if (art % 3 === 0) await page.keyboard.press(`Digit${f + 1}`);
       else if (art % 3 === 1) await page.keyboard.press(`Numpad${block[f]}`);
       else {
@@ -88,12 +89,13 @@ test('Merken nur mit Tastatur: Ziffern, Ziffernblock und Pfeile, bis zum Ende', 
   await bis(page, (i) => i?.phase === 'ende', 200, 5);
   const i = await mi(page);
   expect(i.phase).toBe('ende');
-  expect(i.spiel!.geschafft).toBe(7);
-  expect(i.spiel!.fehl).toBe(0);
-  expect(i.punkte).toBe(42);
-  expect(i.rundenDauer).toBeGreaterThan(10);
+  expect(i.spiel!.geschafft).toBe(4);
+  expect(i.spiel!.fehl).toBe(3);
+  expect(i.leben.anzahl).toBe(0);
+  expect(i.punkte).toBe(18);
+  expect(i.rundenDauer).toBeGreaterThan(20);
   expect(i.rundenDauer).toBeLessThan(60);
-  expect(i.sterne).toBe(3);
+  expect(i.sterne).toBe(1);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.merken.runden).toBe(1);
   expect(fehler).toEqual([]);
@@ -124,7 +126,7 @@ test('Merken nur mit der Maus: Folge richtig, dann drei Fehler, Ende, „Nochmal
   expect(i.phase).toBe('ende');
   expect(i.spiel!.geschafft).toBe(1);
   expect(i.spiel!.fehl).toBe(3);
-  expect(i.spiel!.leben).toBe(0);
+  expect(i.leben.anzahl).toBe(0);
   expect(i.punkte).toBe(3);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
@@ -132,7 +134,7 @@ test('Merken nur mit der Maus: Folge richtig, dann drei Fehler, Ende, „Nochmal
   const j = await mi(page);
   expect(j.phase).toBe('spiel');
   expect(j.punkte).toBe(0);
-  expect(j.spiel!.leben).toBe(3);
+  expect(j.leben.anzahl).toBe(3);
   expect(fehler).toEqual([]);
 });
 

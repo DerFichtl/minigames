@@ -2,7 +2,7 @@ import type { Grafik } from '../../kern/buehne';
 import { easing, Feder, klemmen, type Effekte } from '../../kern/effekte';
 import { kasten, kreis } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
-import { FELD, FEHLER_PAUSE, feldMitte, LEBEN, RASTER_Y, type Zustand } from './logik';
+import { FELD, FEHLER_PAUSE, feldMitte, type Zustand } from './logik';
 
 type Leucht = 'spieler' | 'gut' | 'gefahr' | 'gold';
 
@@ -26,7 +26,7 @@ export function neueAnsicht(): Ansicht {
     leuchten: Array.from({ length: 9 }, () => ({ farbe: 'spieler' as Leucht, zeit: 0, dauer: 1 })),
     rahmen: { ...feldMitte(4) },
     rahmenSicht: 0,
-    punktPuls: Array.from({ length: 9 }, () => new Feder(0, 700, 14)),
+    punktPuls: Array.from({ length: 40 }, () => new Feder(0, 700, 14)),
   };
 }
 
@@ -95,11 +95,12 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
 
   // Fortschritt der Folge rechts: ein Punkt je Feld, gefüllt = schon richtig getippt
   const n = z.folge.length;
-  const abstand = 30;
+  // lange Folgen: Punkte rücken zusammen, damit sie auf die Bühne passen
+  const abstand = Math.min(30, 270 / Math.max(1, n - 1));
   const y0 = 200 - ((n - 1) * abstand) / 2;
   for (let i = 0; i < n; i++) {
     const y = y0 + i * abstand;
-    const r = 8 + a.punktPuls[i].wert * 0.6;
+    const r = Math.min(8, abstand * 0.36) + (a.punktPuls[i]?.wert ?? 0) * 0.6;
     if (i < z.pos || z.phase === 'gut') {
       const c = z.phase === 'gut' ? 'gut' : 'spieler';
       fx.leuchten(g, 500, y, 24, c, 0.5);
@@ -110,21 +111,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
       g.lineWidth = 4;
       g.beginPath();
       g.arc(500, y, Math.max(1, r - 2), 0, Math.PI * 2);
-      g.stroke();
-    }
-  }
-
-  // Leben links: drei Punkte in „hell“, verlorene als Ring in „linie“
-  for (let i = 0; i < LEBEN; i++) {
-    const y = RASTER_Y + 120 + i * 30;
-    if (i < z.leben) {
-      g.fillStyle = PALETTE.hell;
-      kreis(g, 140, y, 8);
-    } else {
-      g.strokeStyle = PALETTE.linie;
-      g.lineWidth = 4;
-      g.beginPath();
-      g.arc(140, y, 6, 0, Math.PI * 2);
       g.stroke();
     }
   }

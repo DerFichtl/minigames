@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { FOLGEN, feldMitte, neuerZustand, schritt, STERNE } from './logik';
+import { feldMitte, neuerZustand, schritt, STERNE } from './logik';
 import { ansichtSchritt, aufleuchten, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 /** Tonhöhe je Feld (kleine Tonleiter, links oben tief, rechts unten hoch) */
@@ -19,7 +19,7 @@ export const merken: MiniSpiel = {
     const z = neuerZustand();
     const a = neueAnsicht();
     const fx = k.effekte;
-    // Demo-Spieler: tippt nach 0,3–0,5 s, bei Folge 5 einmal daneben
+    // Demo-Spieler: tippt nach 0,3–0,5 s, bei Folge 5 einmal daneben, ab Länge 10 vergisst er (Runde endet)
     let demoReaktion = 0.4;
     let demoFehler = true;
     return {
@@ -41,7 +41,7 @@ export const merken: MiniSpiel = {
             case 'tipp': {
               const m = feldMitte(x.feld);
               aufleuchten(a, x.feld, 'spieler', 0.35);
-              a.punktPuls[x.index].stoss(30);
+              a.punktPuls[x.index]?.stoss(30);
               fx.funken(m.x, m.y, ['spieler', 'hell'], { anzahl: 8, tempo: 200, streuung: Math.PI });
               k.ton.spielen('klick', HOEHE[x.feld]);
               demoReaktion = r.bereich(0.25, 0.45);
@@ -60,22 +60,16 @@ export const merken: MiniSpiel = {
               break;
             }
             case 'falsch': {
+              const m = feldMitte(x.feld >= 0 ? x.feld : x.richtig);
               if (x.feld >= 0) {
-                const m = feldMitte(x.feld);
                 aufleuchten(a, x.feld, 'gefahr', 0.8);
                 a.wackeln[x.feld].stoss(16);
                 fx.splitter(m.x, m.y, 'gefahr', { anzahl: 12, tempo: 200, streuung: Math.PI });
               }
-              fx.popup(140, 120, 'minus', 'gefahr');
-              k.zuschauer?.aergern();
-              fx.wackler(x.leben === 0 ? 2 : 1);
-              k.ton.spielen('fehler');
+              // Ton, Wackeln und Zuschauer macht die Hülle beim Leben-Verlust
+              k.leben.verlieren(m.x, m.y);
               break;
             }
-            case 'ende':
-              if (z.fehl === 0) fx.konfetti(320, 120, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
-              break;
           }
         }
       },
@@ -83,12 +77,12 @@ export const merken: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [Math.max(1, z.nr), FOLGEN] };
+        return { punkte: z.punkte };
       },
       demo() {
         if (z.phase !== 'eingabe' || z.phaseZeit < demoReaktion) return false;
         let f = z.folge[z.pos];
-        if (z.nr === 5 && z.pos === 2 && demoFehler) {
+        if ((z.nr === 5 && z.pos === 2 && demoFehler) || (z.folge.length >= 10 && z.pos === z.folge.length - 1)) {
           demoFehler = false;
           f = (f + 4) % 9;
         }
@@ -100,7 +94,6 @@ export const merken: MiniSpiel = {
           folge: z.folge,
           pos: z.pos,
           nr: z.nr,
-          leben: z.leben,
           geschafft: z.geschafft,
           fehl: z.fehl,
           auswahl: z.auswahl,

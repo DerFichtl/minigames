@@ -88,8 +88,8 @@ export const PLAENE: Record<string, BildPlan> = {
   merken: {
     alt: 'game3-spiel.png',
     altName: 'game3',
-    // Folge geschafft ab Länge 5 (Punkte +5): Felder der Folge leuchten grün, Funken und Welle
-    moment: (j, v) => sprung(Number(process.env.SPRUNG ?? 5))(j, v),
+    // Folge der Länge 7 geschafft (nach dem ersten verlorenen Leben): Felder leuchten grün, Funken, Welle
+    moment: (j, v) => sprung(Number(process.env.SPRUNG ?? 7))(j, v),
     nach: Number(process.env.NACH ?? 8),
   },
   auffangen: {

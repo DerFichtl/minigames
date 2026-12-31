@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { ENDE_PAUSE, Leben } from '../../kern/leben';
 import {
   type Ein,
   type Ereignis,
-  FOLGEN,
   feldBei,
   feldMitte,
   leer,
-  LEBEN,
   neueFolge,
   neuerZustand,
-  RUNDE_MAX,
   schritt,
+  takt,
   STERNE,
   WARTE_MAX,
   type Zustand,
@@ -32,33 +31,40 @@ function bisEingabe(z: Zustand, r = neuerZufall(1)): Ereignis[] {
 }
 
 /**
- * Spieler mit fester Reaktionszeit, der die Folge kennt. `fehlerBei(nr)` = bei dieser Folge einmal falsch tippen.
- * `bisLaenge` = ab dieser Länge tippt er falsch (merkt sich nicht mehr).
+ * Spieler mit fester Reaktionszeit, der die Folge kennt, mit 3 Leben wie in der Hülle (Ende 0,8 s nach dem letzten).
+ * `fehlerBei(nr)` = bei dieser Folge einmal falsch tippen. `bisLaenge` = ab dieser Länge tippt er falsch.
  */
 export function lauf(
   seed: number,
   reaktion: number,
-  o: { wie?: (f: number) => Ein; bisLaenge?: number; fehlerBei?: number[] } = {},
-): { z: Zustand; ev: Ereignis[]; t: number } {
+  o: { wie?: (f: number) => Ein; bisLaenge?: number; fehlerBei?: number[]; grenze?: number } = {},
+): { z: Zustand; ev: Ereignis[]; t: number; leben: Leben; fertig: boolean } {
   const wie = o.wie ?? klick;
   const r = neuerZufall(seed);
   const z = neuerZustand();
+  const leben = new Leben();
   const ev: Ereignis[] = [];
   const schonFalsch = new Set<number>();
   let t = 0;
-  while (z.phase !== 'fertig' && t < 120) {
+  let endeIn = -1;
+  while (t < (o.grenze ?? 300)) {
     let e = leer();
-    if (z.phase === 'eingabe' && z.phaseZeit >= reaktion) {
+    if (endeIn < 0 && z.phase === 'eingabe' && z.phaseZeit >= reaktion) {
       const richtig = z.folge[z.pos];
       const vergisst = o.bisLaenge !== undefined && z.folge.length >= o.bisLaenge;
       const einmal = o.fehlerBei?.includes(z.nr) && !schonFalsch.has(z.nr);
       if (einmal) schonFalsch.add(z.nr);
       e = wie(vergisst || einmal ? (richtig + 1) % 9 : richtig);
     }
-    ev.push(...schritt(z, DT, e, r));
+    const neu = schritt(z, DT, e, r);
+    for (const x of neu) if (x.art === 'falsch') leben.verlieren();
+    ev.push(...neu);
+    leben.schritt(DT);
     t += DT;
+    if (leben.leer && endeIn < 0) endeIn = ENDE_PAUSE;
+    if (endeIn >= 0 && (endeIn -= DT) <= 0) return { z, ev, t, leben, fertig: true };
   }
-  return { z, ev, t };
+  return { z, ev, t, leben, fertig: false };
 }
 
 describe('Merken: Felder und Folgen', () => {
@@ -125,31 +131,24 @@ describe('Merken: Regeln', () => {
     expect(z.pos).toBe(1);
   });
 
-  it('Fehler kostet ein Leben und spielt dieselbe Folge noch einmal vor', () => {
+  it('Fehler meldet „falsch“ und spielt dieselbe Folge noch einmal vor', () => {
     const r = neuerZufall(6);
     const z = neuerZustand();
     bisEingabe(z, r);
     const folge = [...z.folge];
     const ev = schritt(z, DT, klick((folge[0] + 1) % 9), r);
-    expect(ev[0]).toMatchObject({ art: 'falsch', richtig: folge[0], leben: LEBEN - 1 });
+    expect(ev[0]).toMatchObject({ art: 'falsch', richtig: folge[0] });
     const nach = bisEingabe(z, r);
     expect(z.folge).toEqual(folge);
     expect(nach.filter((e) => e.art === 'zeigen')).toHaveLength(3);
   });
 
-  it('zu lange warten ist ein Fehler; drei Fehler beenden die Runde', () => {
-    const r = neuerZufall(7);
-    const z = neuerZustand();
-    const ev: Ereignis[] = [];
-    let t = 0;
-    while (z.phase !== 'fertig' && t < 60) {
-      ev.push(...schritt(z, DT, leer(), r));
-      t += DT;
-    }
-    expect(ev.filter((e) => e.art === 'falsch')).toHaveLength(LEBEN);
-    expect(ev.filter((e) => e.art === 'ende')).toHaveLength(1);
+  it('zu lange warten ist ein Fehler; untätig sind die 3 Leben nach 10–30 s weg', () => {
+    const { ev, t, fertig, z } = lauf(7, 99);
+    expect(fertig).toBe(true);
+    expect(ev.filter((e) => e.art === 'falsch')).toHaveLength(3);
     expect(t).toBeGreaterThan(3 * WARTE_MAX);
-    expect(t).toBeGreaterThan(10);
+    expect(t).toBeLessThan(30);
     expect(z.punkte).toBe(0);
   });
 
@@ -162,36 +161,30 @@ describe('Merken: Regeln', () => {
     expect(z.pos).toBe(0);
   });
 
-  it('perfekte Runde: 7 Folgen (Länge 3–9), 42 Punkte, 10–60 s, genau ein Ende', () => {
-    for (const reaktion of [0.3, 0.6]) {
-      const { z, ev, t } = lauf(9, reaktion);
-      expect(z.geschafft).toBe(FOLGEN);
-      expect(z.punkte).toBe(42);
-      expect(ev.filter((e) => e.art === 'ende')).toHaveLength(1);
-      expect(t).toBeGreaterThan(10);
-      expect(t).toBeLessThan(60);
-    }
-  });
-
-  it('harte Grenze: sehr langsamer Spieler endet spätestens nach RUNDE_MAX', () => {
-    const { z, t } = lauf(10, 2.5);
-    expect(z.phase).toBe('fertig');
-    expect(t).toBeLessThanOrEqual(RUNDE_MAX + DT);
+  it('endlos: perfekter Spieler kommt immer weiter, Folgen werden länger und schneller vorgespielt', () => {
+    const { z, fertig } = lauf(9, 0.4, { grenze: 120 });
+    expect(fertig).toBe(false);
+    expect(z.folge.length).toBeGreaterThanOrEqual(12);
+    expect(takt(12).an).toBeLessThan(takt(3).an);
+    expect(takt(40).an).toBeGreaterThan(0.2);
   });
 });
 
 describe('Merken: Sterne', () => {
-  it('bis Länge 8 = 3 Sterne, bis 6 = 2, bis 4 = 1, nichts = 0; Klick und Ziffer gleich', () => {
+  it('vergisst ab Länge 10 = 3 Sterne nach 60–90 s, ab 8 = 2, ab 5 = 1, ab 3 = 0; Klick und Ziffer gleich', () => {
     for (const wie of [klick, ziffer]) {
-      expect(sterneFuer(lauf(1, 0.5, { wie, bisLaenge: 9 }).z.punkte, STERNE)).toBe(3);
-      expect(sterneFuer(lauf(1, 0.5, { wie, bisLaenge: 7 }).z.punkte, STERNE)).toBe(2);
+      const gut = lauf(1, 0.5, { wie, bisLaenge: 10 });
+      expect(sterneFuer(gut.z.punkte, STERNE)).toBe(3);
+      expect(gut.t).toBeGreaterThan(60);
+      expect(gut.t).toBeLessThan(95);
+      expect(sterneFuer(lauf(1, 0.5, { wie, bisLaenge: 8 }).z.punkte, STERNE)).toBe(2);
       expect(sterneFuer(lauf(1, 0.5, { wie, bisLaenge: 5 }).z.punkte, STERNE)).toBe(1);
       expect(sterneFuer(lauf(1, 0.5, { wie, bisLaenge: 3 }).z.punkte, STERNE)).toBe(0);
     }
   });
-  it('zwei Ausrutscher kosten keine Sterne, wenn die Folgen danach sitzen', () => {
-    const { z } = lauf(2, 0.3, { fehlerBei: [2, 5] });
-    expect(z.leben).toBe(1);
-    expect(z.geschafft).toBe(FOLGEN);
+  it('zwei Ausrutscher kosten ein Leben je, Folgen danach gehen weiter', () => {
+    const { leben, z } = lauf(2, 0.3, { fehlerBei: [2, 5], grenze: 80 });
+    expect(leben.anzahl).toBe(1);
+    expect(z.geschafft).toBeGreaterThanOrEqual(8);
   });
 });
