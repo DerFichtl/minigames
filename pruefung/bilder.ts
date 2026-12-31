@@ -84,6 +84,13 @@ export const PLAENE: Record<string, BildPlan> = {
       ((j as { spiel?: { muenzen?: number } })?.spiel?.muenzen ?? 0) > ((v as { spiel?: { muenzen?: number } })?.spiel?.muenzen ?? 0),
     nach: Number(process.env.NACH ?? 4),
   },
+  merken: {
+    alt: 'game3-spiel.png',
+    altName: 'game3',
+    // Folge geschafft ab Länge 5 (Punkte +5): Felder der Folge leuchten grün, Funken und Welle
+    moment: (j, v) => sprung(Number(process.env.SPRUNG ?? 5))(j, v),
+    nach: Number(process.env.NACH ?? 8),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
