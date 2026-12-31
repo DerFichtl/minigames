@@ -31,8 +31,8 @@ export function neueAnsicht(): Ansicht {
 }
 
 export function ansichtSchritt(a: Ansicht, z: Zustand, dt: number): void {
-  // weich hinterher, aber nie, während ein Block fällt (sonst springt die Welt unter ihm weg)
-  if (z.phase !== 'faellt') a.kamera += (kameraZiel(z) - a.kamera) * (1 - Math.pow(0.002, dt));
+  // weich und ruhig hinterher (nur nach Landungen über der Schwelle ändert sich das Ziel), nie während ein Block fällt
+  if (z.phase !== 'faellt') a.kamera += (kameraZiel(z) - a.kamera) * (1 - Math.pow(0.03, dt));
   a.stapelFeder.schritt(dt);
   a.blockFeder.schritt(dt);
   a.greifer.schritt(dt);
@@ -61,6 +61,8 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.fillRect(-40, BODEN_Y, 720, 4);
   // Höhenmarken am Rand alle 10 Blöcke (zeigen, dass es nach oben geht)
   for (let n = 10; n * BLOCK_H < kam + 400; n += 10) {
+    // nicht oben bei Punkten, Leben und Münzzähler
+    if (WAGEN_Y - n * BLOCK_H + kam < 96) continue;
     g.fillStyle = PALETTE.linie;
     kasten(g, 8, WAGEN_Y - n * BLOCK_H - 2, 24, 4, 2);
     kasten(g, 608, WAGEN_Y - n * BLOCK_H - 2, 24, 4, 2);

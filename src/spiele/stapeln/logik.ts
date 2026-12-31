@@ -2,7 +2,7 @@
  * Stapeln – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Ein Wagen fährt unten hin und her, oben hängt ein Block. Aktion lässt ihn fallen.
  * Landet er auf dem Wagen oder dem Stapel, fährt er mit; sonst zerplatzt er.
- * Endlos (T-104): der Stapel wächst ohne Ende, der Kran (und die Kamera) fahren mit nach oben,
+ * Endlos (T-104): der Stapel wächst ohne Ende; ab der Bildmitte fahren Kran und Kamera mit nach oben,
  * der Wagen wird schneller. Ein Fehlwurf kostet ein Leben (meldet „fehlwurf“, k.leben zieht ab).
  */
 
@@ -24,8 +24,8 @@ export const SCHWERKRAFT = 1600;
 export const TEMPO_START = 150;
 export const TEMPO_PLUS = 10;
 export const TEMPO_MAX = 440;
-/** Abstand Haken – Stapeloberkante (wie am Anfang: Wagen 280, Haken 40) */
-export const KRAN_ABSTAND = WAGEN_Y - HAKEN_Y;
+/** Kamera fährt erst mit, wenn die Stapelspitze über diese Bildhöhe steigt (Bildmitte); bis dahin steht alles still */
+export const KAMERA_SCHWELLE = 180;
 /** so weit unter dem Haken ist der untere Bildrand für einen fallenden Block (dort zerplatzt er) */
 export const SICHT = BODEN_Y - HAKEN_Y;
 /** Abstand von der Mitte der Auflage, der noch „perfekt“ zählt */
@@ -98,12 +98,15 @@ export function oberkante(z: Zustand): number {
 
 /** Haken-Höhe in Welt-Koordinaten: fährt mit dem Stapel nach oben (am Anfang HAKEN_Y) */
 export function haken(z: Zustand): number {
-  return oberkante(z) - KRAN_ABSTAND;
+  return HAKEN_Y - kameraZiel(z);
 }
 
-/** Kamera: so weit ist die Welt nach unten verschoben, damit der Haken oben bleibt */
+/**
+ * Kamera: so weit wird die Welt nach unten verschoben. 0, solange die Stapelspitze unter der Bildmitte liegt
+ * (Wagen und Boden bleiben stehen); danach hält sie die Spitze auf der Bildmitte. Fehlwürfe ändern nichts.
+ */
 export function kameraZiel(z: Zustand): number {
-  return HAKEN_Y - haken(z);
+  return Math.max(0, KAMERA_SCHWELLE - oberkante(z));
 }
 
 /** Oberkante des hängenden Blocks (mit Einflug-Animation beim Erscheinen), Welt-Koordinaten */

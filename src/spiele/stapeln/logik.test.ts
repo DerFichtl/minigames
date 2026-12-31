@@ -7,6 +7,7 @@ import {
   HAKEN_X,
   HAKEN_Y,
   haken,
+  KAMERA_SCHWELLE,
   kameraZiel,
   oberkante,
   TEMPO_MAX,
@@ -115,13 +116,29 @@ describe('Stapeln: Regeln', () => {
     expect(z.gelandet).toBe(30);
     // nicht jeder Block landet oben auf dem Turm (auch neben ihm auf dem Wagen), aber er wächst deutlich
     expect(oberkante(z)).toBeLessThanOrEqual(WAGEN_Y - 10 * BLOCK_H);
-    expect(haken(z)).toBe(oberkante(z) - (WAGEN_Y - HAKEN_Y));
-    expect(kameraZiel(z)).toBe(WAGEN_Y - oberkante(z));
+    expect(kameraZiel(z)).toBe(KAMERA_SCHWELLE - oberkante(z));
+    expect(haken(z)).toBe(HAKEN_Y - kameraZiel(z));
     expect(z.tempo).toBeLessThanOrEqual(TEMPO_MAX);
     // nächster Block fällt vom mitgefahrenen Haken
     bisHaengt(z);
     schritt(z, DT, true);
     expect(z.fall!.y).toBeLessThan(0);
+  });
+
+  it('Kamera steht still, bis die Spitze über die Bildmitte steigt; Fehlwürfe bewegen sie nie', () => {
+    const z = neuerZustand(300, -1);
+    const n = (WAGEN_Y - KAMERA_SCHWELLE) / BLOCK_H; // 5 Blöcke bis zur Mitte
+    for (let i = 0; i < n - 1; i++) werfen(z, landet(true));
+    expect(kameraZiel(z)).toBe(0);
+    expect(haken(z)).toBe(HAKEN_Y);
+    werfen(z, verfehlt);
+    expect(kameraZiel(z)).toBe(0);
+    werfen(z, landet(true));
+    werfen(z, landet(true));
+    expect(kameraZiel(z)).toBe(BLOCK_H);
+    const vor = kameraZiel(z);
+    werfen(z, verfehlt);
+    expect(kameraZiel(z)).toBe(vor);
   });
 
   it('hoher Stapel: daneben zerplatzt am unteren Bildrand (nicht erst am fernen Boden)', () => {
