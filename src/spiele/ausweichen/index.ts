@@ -8,6 +8,7 @@ export const ausweichen: MiniSpiel = {
   regel: 'Weich den fallenden Steinen aus.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  steuerung: '← → oder A/D · Spur anklicken',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

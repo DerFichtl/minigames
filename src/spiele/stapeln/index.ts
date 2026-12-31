@@ -9,6 +9,7 @@ export const stapeln: MiniSpiel = {
   regel: 'Lass die Blöcke auf den fahrenden Wagen fallen.',
   eingaben: ['aktion'],
   sterne: STERNE,
+  steuerung: 'Leertaste oder Klick: fallen lassen',
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall.bereich(WAGEN_MIN, WAGEN_MAX), k.zufall.chance(0.5) ? 1 : -1);

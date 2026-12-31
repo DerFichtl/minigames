@@ -8,6 +8,7 @@ export const klickjagd: MiniSpiel = {
   regel: 'Triff jedes Ziel, bevor es verschwindet.',
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
+  steuerung: 'Klick · Tasten 1–9 · Pfeile + Leertaste',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

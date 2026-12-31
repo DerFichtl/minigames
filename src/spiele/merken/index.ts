@@ -11,6 +11,7 @@ export const merken: MiniSpiel = {
   regel: 'Merk dir die Felder und tippe sie in derselben Reihenfolge.',
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
+  steuerung: 'Klick · Tasten 1–9 · Pfeile + Leertaste',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

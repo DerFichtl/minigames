@@ -32,6 +32,7 @@ export const spurwechsel: MiniSpiel = {
   regel: 'Wechsle die Spur, weich den Sperren aus und sammle Münzen.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  steuerung: '↑ ↓ oder W/S · Spur anklicken',
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);

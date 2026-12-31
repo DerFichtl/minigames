@@ -8,6 +8,7 @@ export const auffangen: MiniSpiel = {
   regel: 'Fang alle Kugeln mit dem Balken auf.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  steuerung: '← → oder A/D · Maus bewegen',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

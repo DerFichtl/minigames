@@ -8,6 +8,7 @@ export const farbwort: MiniSpiel = {
   regel: 'Wähle das Feld mit gleicher Farbe oder Form, wie das Zeichen zeigt.',
   eingaben: ['zeiger', 'aktion'],
   sterne: STERNE,
+  steuerung: 'Klick · Tasten 1–4 · ← → + Leertaste',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

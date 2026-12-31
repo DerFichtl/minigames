@@ -9,6 +9,7 @@ export const stopp: MiniSpiel = {
   regel: 'Halte die Blöcke nacheinander in der grünen Zone an.',
   eingaben: ['aktion'],
   sterne: STERNE,
+  steuerung: 'Leertaste oder Klick: anhalten',
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);

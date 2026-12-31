@@ -18,6 +18,7 @@ export const schnelltaste: MiniSpiel = {
   regel: 'Drück so schnell wie möglich in die Richtung des Pfeils.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  steuerung: 'Pfeile/WASD oder Feld anklicken',
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);

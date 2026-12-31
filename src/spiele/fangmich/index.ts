@@ -8,6 +8,7 @@ export const fangmich: MiniSpiel = {
   regel: 'Fang den Block, so oft du kannst.',
   eingaben: ['zeiger', 'richtung'],
   sterne: STERNE,
+  steuerung: 'Klick · Pfeile/WASD + Leertaste',
   symbol,
   neu(k): Runde {
     const r = k.zufall;

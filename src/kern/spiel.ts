@@ -38,6 +38,11 @@ export interface MiniSpiel {
   eingaben: ('aktion' | 'richtung' | 'zeiger')[];
   /** Punkte für 1/2/3 Sterne */
   sterne: [number, number, number];
+  /**
+   * Steuerung in einer kurzen Zeile für die Titel-Tafel (z. B. „Klick · Tasten 1–9 · Pfeile + Leertaste“).
+   * Optional; ohne Angabe zeigt die Hülle nur „Leertaste oder Klick“.
+   */
+  steuerung?: string;
   /** Symbol für Titel-Tafel und Map, zentriert auf (0, 0), etwa 60 × 60 groß, ohne Schrift */
   symbol(g: Grafik): void;
   neu(k: Kontext): Runde;

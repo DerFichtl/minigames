@@ -22,6 +22,7 @@ export const springen: MiniSpiel = {
   regel: 'Spring über Blöcke und Löcher, halten springt höher.',
   eingaben: ['aktion'],
   sterne: STERNE,
+  steuerung: 'Leertaste oder Klick · halten = höher',
   symbol,
   neu(k): Runde {
     const z = neuerZustand(k.zufall);

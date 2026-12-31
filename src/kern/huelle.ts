@@ -436,7 +436,10 @@ export class Huelle {
     zeilen.forEach((z, i) => text(g, z, 320, 222 + i * 22, 17, 'hell', 'center', 0.75));
     const best = this.stand.spiele[this.spiel.id]?.best ?? 0;
     const puls = this.o.effekte ? 0.7 + 0.3 * Math.sin(this.zeit * 4) : 1;
-    text(g, 'Leertaste oder Klick', 320, 286, 17, 'spieler', 'center', puls);
+    if (this.spiel.steuerung) {
+      text(g, this.spiel.steuerung, 320, 274, 15, 'hell', 'center', 0.9);
+      text(g, 'Start: Leertaste oder Klick', 320, 298, 15, 'spieler', 'center', puls);
+    } else text(g, 'Leertaste oder Klick', 320, 286, 17, 'spieler', 'center', puls);
     if (best > 0) text(g, `Bestwert ${best}`, 484, 62, 14, 'hell', 'right', 0.5);
   }
 

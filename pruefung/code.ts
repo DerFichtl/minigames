@@ -56,6 +56,8 @@ export function codeRegeln(wurzel: string, spiele: MiniSpiel[]): Befund[] {
     else if ((regel.match(/[.!?]/g) ?? []).length > 1 || !/[.!?]$/.test(regel))
       befunde.push({ teil: 'code', ort, text: `Regel ist nicht genau ein Satz: „${regel}“` });
     if (regel.length > 70) befunde.push({ teil: 'code', ort, text: 'Regel länger als 70 Zeichen' });
+    if (s.steuerung !== undefined && (!s.steuerung.trim() || s.steuerung.length > 44))
+      befunde.push({ teil: 'code', ort, text: 'Steuerung leer oder länger als 44 Zeichen' });
     const st = s.sterne;
     if (!Array.isArray(st) || st.length !== 3 || !(st[0] > 0 && st[0] < st[1] && st[1] < st[2]))
       befunde.push({ teil: 'code', ort, text: 'Sterne-Schwellen fehlen oder steigen nicht' });
