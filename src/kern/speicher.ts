@@ -122,7 +122,12 @@ export interface Abrechnung {
   stand: Stand;
   punkte: number;
   sterne: number;
+  /** Münzen der Runde gesamt = sternMuenzen + gesammelt */
   muenzen: number;
+  /** für Sterne (inkl. +5 beim ersten Mal 3 Sterne) */
+  sternMuenzen: number;
+  /** in der Spielwelt eingesammelt */
+  gesammelt: number;
   xp: number;
   /** Bestwert übertroffen; nie bei der allerersten Runde eines Spiels */
   neuerBest: boolean;
@@ -132,7 +137,8 @@ export interface Abrechnung {
 }
 
 /**
- * Rechnet eine Runde ab (Konzept 8): Münzen = Sterne, beim ersten Erreichen von 3 Sternen +5 extra; XP = 5 + 5 × Sterne.
+ * Rechnet eine Runde ab (Konzept 8): Münzen = Sterne, beim ersten Erreichen von 3 Sternen +5 extra,
+ * dazu die in der Runde eingesammelten Münzen; XP = 5 + 5 × Sterne.
  * Gibt einen neuen Stand zurück (der alte bleibt unverändert).
  */
 export function rundeAbrechnen(
@@ -140,12 +146,15 @@ export function rundeAbrechnen(
   spielId: string,
   punkte: number,
   schwellen: readonly [number, number, number],
+  gesammelt = 0,
 ): Abrechnung {
   const stand: Stand = structuredClone(alt);
   const sterne = sterneFuer(punkte, schwellen);
   const vorher = stand.spiele[spielId] ?? { best: 0, sterne: 0, runden: 0 };
   const ersteDrei = sterne === 3 && vorher.sterne < 3;
-  const muenzen = sterne + (ersteDrei ? 5 : 0);
+  const sternMuenzen = sterne + (ersteDrei ? 5 : 0);
+  const eingesammelt = Math.max(0, Math.floor(gesammelt));
+  const muenzen = sternMuenzen + eingesammelt;
   const xp = 5 + 5 * sterne;
   const levelVorher = levelAus(stand.xp);
   stand.muenzen += muenzen;
@@ -160,6 +169,8 @@ export function rundeAbrechnen(
     punkte,
     sterne,
     muenzen,
+    sternMuenzen,
+    gesammelt: eingesammelt,
     xp,
     neuerBest: vorher.runden > 0 && punkte > vorher.best,
     bestVorher: vorher.best,

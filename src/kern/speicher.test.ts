@@ -107,6 +107,17 @@ describe('Belohnung (Konzept 8)', () => {
     expect(a.neuerBest).toBe(false);
     expect(rundeAbrechnen(b.stand, 'stapeln', 13, S).neuerBest).toBe(true);
   });
+  it('eingesammelte Münzen kommen zu den Sterne-Münzen dazu', () => {
+    const a = rundeAbrechnen(neuerStand(), 'stapeln', 12, S, 4);
+    expect(a).toMatchObject({ sterne: 2, sternMuenzen: 2, gesammelt: 4, muenzen: 6 });
+    expect(a.stand.muenzen).toBe(6);
+    const b = rundeAbrechnen(a.stand, 'stapeln', 15, S, 2);
+    expect(b).toMatchObject({ sternMuenzen: 8, gesammelt: 2, muenzen: 10 });
+    expect(b.stand.muenzen).toBe(16);
+    // ohne Angabe wie bisher
+    expect(rundeAbrechnen(neuerStand(), 'stapeln', 12, S)).toMatchObject({ gesammelt: 0, muenzen: 2 });
+    expect(rundeAbrechnen(neuerStand(), 'stapeln', 12, S, -3).gesammelt).toBe(0);
+  });
   it('alter Stand bleibt unverändert', () => {
     const alt = neuerStand();
     rundeAbrechnen(alt, 'stapeln', 15, S);

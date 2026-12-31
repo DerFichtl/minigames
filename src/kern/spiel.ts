@@ -11,6 +11,11 @@ export interface Kontext {
   ton: Ton;
   /** Runde ist vorbei; Sterne, Münzen und XP rechnet die Hülle */
   ende(ergebnis: { punkte: number }): void;
+  /**
+   * Eine Münze wurde in der Spielwelt eingesammelt (bei x, y): zählt für die echte Währung.
+   * Die Hülle zählt mit, lässt sie zum Zähler fliegen und spielt den Ton. Zeichnen mit `spielMuenze`.
+   */
+  muenze(x: number, y: number): void;
 }
 
 export interface Runde {
@@ -43,6 +48,8 @@ export interface MiniSpiel {
    * Optional; ohne Angabe zeigt die Hülle nur „Leertaste oder Klick“.
    */
   steuerung?: string;
+  /** höchstens so viele Münzen sind in einer Runde einzusammeln (0–6); nur Spiele mit Münzen. Zeigt den Zähler. */
+  muenzen?: number;
   /** Symbol für Titel-Tafel und Map, zentriert auf (0, 0), etwa 60 × 60 groß, ohne Schrift */
   symbol(g: Grafik): void;
   neu(k: Kontext): Runde;

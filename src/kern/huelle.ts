@@ -1,5 +1,5 @@
 import { BREITE, HOEHE, type Grafik } from './buehne';
-import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen } from './effekte';
+import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen, MUENZ_ZAEHLER } from './effekte';
 import { type Eingabe, leereEingabe } from './eingabe';
 import { farbe, type Farbe, PALETTE } from './palette';
 import { kasten, muenze, stern } from './formen';
@@ -157,10 +157,21 @@ export function endeTafelZeichnen(g: Grafik, d: EndeDaten, skala = 1): void {
   });
 
   // Münzen und XP
-  muenze(g, 210, 228, 12, PALETTE.gold, PALETTE.tiefe);
-  text(g, `+${d.a.muenzen}`, 230, 229, 20, 'gold', 'left');
-  text(g, `+${d.a.xp} XP`, 304, 229, 20, 'spieler', 'left');
-  text(g, `Level ${d.a.levelNachher}`, 430, 229, 16, 'hell', 'right', d.a.levelNachher > d.a.levelVorher ? 1 : 0.7);
+  if (d.a.gesammelt > 0) {
+    // Münzen getrennt: für Sterne (Stern-Symbol) und eingesammelt (kleine Münze), ohne neue Wörter
+    muenze(g, 180, 228, 12, PALETTE.gold, PALETTE.tiefe);
+    const b1 = text(g, `+${d.a.sternMuenzen}`, 198, 229, 20, 'gold', 'left');
+    g.fillStyle = PALETTE.gold;
+    stern(g, 198 + b1 + 10, 228, 8);
+    const x2 = 198 + b1 + 26;
+    const b2 = text(g, `+${d.a.gesammelt}`, x2, 229, 20, 'gold', 'left');
+    muenze(g, x2 + b2 + 10, 228, 7, PALETTE.gold, PALETTE.tiefe);
+  } else {
+    muenze(g, 210, 228, 12, PALETTE.gold, PALETTE.tiefe);
+    text(g, `+${d.a.muenzen}`, 230, 229, 20, 'gold', 'left');
+  }
+  text(g, `+${d.a.xp} XP`, d.a.gesammelt > 0 ? 322 : 304, 229, 20, 'spieler', 'left');
+  text(g, `Level ${d.a.levelNachher}`, d.a.gesammelt > 0 ? 466 : 430, 229, 16, 'hell', 'right', d.a.levelNachher > d.a.levelVorher ? 1 : 0.7);
   // Level-Balken
   g.fillStyle = PALETTE.linie;
   kasten(g, 190, 246, 260, 8, 4);
@@ -172,6 +183,12 @@ export function endeTafelZeichnen(g: Grafik, d: EndeDaten, skala = 1): void {
   knopf(g, KNOEPFE_ENDE[0], d.gewaehlt === 0, d.gewaehlt === 0 ? d.puls : 0);
   knopf(g, KNOEPFE_ENDE[1], d.gewaehlt === 1, d.gewaehlt === 1 ? d.puls : 0);
   g.restore();
+}
+
+/** Münz-Zähler unter den Punkten (nur Spiele mit Münzen): Münze und Anzahl der angekommenen */
+export function muenzZaehlerZeichnen(g: Grafik, anzahl: number): void {
+  muenze(g, MUENZ_ZAEHLER.x, MUENZ_ZAEHLER.y, 10, PALETTE.gold, PALETTE.tiefe);
+  text(g, String(anzahl), MUENZ_ZAEHLER.x + 16, MUENZ_ZAEHLER.y + 1, 18, 'gold', 'left');
 }
 
 /** Anzeige oben: Punkte links, Fortschritt als Kästchen rechts. */
@@ -218,6 +235,8 @@ export class Huelle {
   private phaseZeit = 0;
   private endeWartet = -1;
   private endePunkte = 0;
+  /** in dieser Runde eingesammelte Münzen */
+  private gesammelt = 0;
   private gewaehlt: 0 | 1 = 0;
   private sterneZeit = 0;
   private sterneGezeigt = 0;
@@ -244,6 +263,7 @@ export class Huelle {
     this.effekte = new Effekte(this.o.effekte, startwert);
     this.rundenDauer = 0;
     this.endeWartet = -1;
+    this.gesammelt = 0;
     return this.spiel.neu({
       zufall: neuerZufall(startwert),
       effekte: this.effekte,
@@ -253,6 +273,12 @@ export class Huelle {
           this.endePunkte = Math.max(0, Math.floor(punkte));
           this.endeWartet = 0.9; // letzte Effekte noch zeigen
         }
+      },
+      muenze: (x, y) => {
+        if (this.phase !== 'spiel' || this.endeWartet >= 0) return;
+        this.gesammelt++;
+        this.effekte.muenzeFliegt(x, y);
+        this.ton.spielen('muenze', 1 + Math.min(this.gesammelt, 8) * 0.06);
       },
     });
   }
@@ -289,7 +315,7 @@ export class Huelle {
   }
 
   private rundeBeenden(): void {
-    this.abrechnung = rundeAbrechnen(this.stand, this.spiel.id, this.endePunkte, this.spiel.sterne);
+    this.abrechnung = rundeAbrechnen(this.stand, this.spiel.id, this.endePunkte, this.spiel.sterne, this.gesammelt);
     this.stand = this.abrechnung.stand;
     speichern(this.o.ablage, this.stand);
     this.gewaehlt = 0;
@@ -393,6 +419,7 @@ export class Huelle {
     if (this.phase === 'spiel' || this.phase === 'pause') {
       const a = this.runde.anzeige();
       anzeigeZeichnen(g, a.punkte, a.fortschritt);
+      if (this.spiel.muenzen) muenzZaehlerZeichnen(g, this.effekte.muenzen.gelandet);
     }
     if (this.phase === 'titel') this.titelZeichnen(g);
     if (this.phase === 'pause') {

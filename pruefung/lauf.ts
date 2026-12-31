@@ -33,12 +33,15 @@ export interface LaufErgebnis {
   dauer: number;
   punkte: number | null;
   fehler: string | null;
+  /** eingesammelte Münzen */
+  muenzen: number;
 }
 
 /** Zufalls-Spieler: drückt in jedem Schritt mit kleiner Wahrscheinlichkeit, Richtung zufällig. */
 export function zufallsLauf(spiel: MiniSpiel, startwert: number, grenze = 120): LaufErgebnis {
   const z = neuerZufall(startwert * 31 + 7);
   let punkte: number | null = null;
+  let muenzen = 0;
   const g = attrappe();
   try {
     const runde = spiel.neu({
@@ -47,6 +50,9 @@ export function zufallsLauf(spiel: MiniSpiel, startwert: number, grenze = 120): 
       ton: new Ton(false),
       ende: (e) => {
         if (punkte === null) punkte = e.punkte;
+      },
+      muenze: () => {
+        if (punkte === null) muenzen++;
       },
     });
     let t = 0;
@@ -64,9 +70,9 @@ export function zufallsLauf(spiel: MiniSpiel, startwert: number, grenze = 120): 
       if (Math.round(t / DT) % 6 === 0) runde.zeichnen(g);
       t += DT;
     }
-    return { dauer: t, punkte, fehler: null };
+    return { dauer: t, punkte, fehler: null, muenzen };
   } catch (err) {
-    return { dauer: 0, punkte: null, fehler: err instanceof Error ? err.message : String(err) };
+    return { dauer: 0, punkte: null, fehler: err instanceof Error ? err.message : String(err), muenzen };
   }
 }
 
@@ -84,6 +90,8 @@ export function laufPruefen(spiele: MiniSpiel[], laeufe = 20): { befunde: Befund
       else if (r.dauer < 10 || r.dauer > 60)
         befunde.push({ teil: 'lauf', ort, text: `Rundendauer ${r.dauer.toFixed(1)} s (erlaubt 10–60 s)` });
       if (!r.fehler) dauern.push(r.dauer);
+      if (r.muenzen > (s.muenzen ?? 0))
+        befunde.push({ teil: 'lauf', ort, text: `${r.muenzen} Münzen eingesammelt, erlaubt höchstens ${s.muenzen ?? 0}` });
     }
     if (dauern.length)
       zeilen.push(

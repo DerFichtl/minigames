@@ -61,6 +61,8 @@ export function codeRegeln(wurzel: string, spiele: MiniSpiel[]): Befund[] {
     const st = s.sterne;
     if (!Array.isArray(st) || st.length !== 3 || !(st[0] > 0 && st[0] < st[1] && st[1] < st[2]))
       befunde.push({ teil: 'code', ort, text: 'Sterne-Schwellen fehlen oder steigen nicht' });
+    if (s.muenzen !== undefined && !(Number.isInteger(s.muenzen) && s.muenzen >= 1 && s.muenzen <= 6))
+      befunde.push({ teil: 'code', ort, text: 'Münzen je Runde: 1 bis 6 (oder keine Angabe)' });
     if (!s.eingaben?.length || s.eingaben.length > 2)
       befunde.push({ teil: 'code', ort, text: 'Eingaben: eine oder zwei nötig' });
   }
