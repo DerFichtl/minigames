@@ -106,6 +106,18 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
     nach: Number(process.env.NACH ?? 5),
   },
+  luecken: {
+    alt: 'game7-spiel.png',
+    altName: 'game7',
+    // Stelle gelöst ab 8 Punkten, während schon eine Lücke offen ist (Rahmen, Deckel, Funken)
+    moment: (j, v) =>
+      sprung(1)(j, v) &&
+      (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 8) &&
+      ((j as { spiel?: { stellen?: { art: string; zustand: string }[] } })?.spiel?.stellen ?? []).some(
+        (s) => s.art === 'luecke' && s.zustand === 'offen',
+      ),
+    nach: Number(process.env.NACH ?? 4),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
