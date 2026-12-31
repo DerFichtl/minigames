@@ -1,5 +1,6 @@
 import type { Grafik } from './buehne';
 import type { Effekte } from './effekte';
+import type { LebenRuf } from './leben';
 import type { Eingabe } from './eingabe';
 import type { Ton } from './ton';
 import type { Zufall } from './zufall';
@@ -12,7 +13,12 @@ export interface Kontext {
   ton: Ton;
   /** Zuschauer am Rand (nur wenn das Spiel `zuschauer` angibt): jubeln bei Erfolg, ärgern bei Fehlern */
   zuschauer?: ZuschauerRuf;
-  /** Runde ist vorbei; Sterne, Münzen und XP rechnet die Hülle */
+  /**
+   * Leben (T-104): Fehler kosten ein Leben (`k.leben.verlieren(x, y)`); bei 0 beendet die Hülle die Runde.
+   * Spiele laufen endlos und werden stetig schwerer. Nach einem Verlust 1 s Schonzeit (`geschuetzt`).
+   */
+  leben: LebenRuf;
+  /** Runde ist vorbei (weiter erlaubt, z. B. für Sonderfälle); Sterne, Münzen und XP rechnet die Hülle */
   ende(ergebnis: { punkte: number }): void;
   /**
    * Eine Münze wurde in der Spielwelt eingesammelt (bei x, y): zählt für die echte Währung.
@@ -56,6 +62,8 @@ export interface MiniSpiel {
    * Ort optional, Standard links unten; nie ins Spielfeld, über Ziele oder unter Anzeigen setzen.
    */
   zuschauer?: ZuschauerOrt;
+  /** Anzahl Leben (Standard 3) */
+  leben?: number;
   /** höchstens so viele Münzen sind in einer Runde einzusammeln (0–6); nur Spiele mit Münzen. Zeigt den Zähler. */
   muenzen?: number;
   /** Symbol für Titel-Tafel und Map, zentriert auf (0, 0), etwa 60 × 60 groß, ohne Schrift */

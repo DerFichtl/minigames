@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { MiniSpiel } from '../src/kern/spiel';
+import { NOCH_ALT } from './endlos';
 
 export interface Befund {
   teil: 'code' | 'lauf' | 'bild';
@@ -63,6 +64,17 @@ export function codeRegeln(wurzel: string, spiele: MiniSpiel[]): Befund[] {
       befunde.push({ teil: 'code', ort, text: 'Sterne-Schwellen fehlen oder steigen nicht' });
     if (s.muenzen !== undefined && !(Number.isInteger(s.muenzen) && s.muenzen >= 1 && s.muenzen <= 6))
       befunde.push({ teil: 'code', ort, text: 'Münzen je Runde: 1 bis 6 (oder keine Angabe)' });
+    // T-104: jedes Spiel nutzt die Leben (außer noch nicht umgebaute, siehe pruefung/endlos.ts)
+    if (!NOCH_ALT.has(s.id)) {
+      const ordner = join(src, 'spiele', s.id);
+      let quelltext = '';
+      try {
+        quelltext = dateien(ordner).map((d) => ohneKommentare(readFileSync(d, 'utf8'))).join('\n');
+      } catch {
+        /* Ordner heißt anders: dann unten Befund */
+      }
+      if (!/\bleben\.verlieren\s*\(/.test(quelltext)) befunde.push({ teil: 'code', ort, text: 'nutzt k.leben nicht (T-104)' });
+    }
     if (!s.eingaben?.length || s.eingaben.length > 2)
       befunde.push({ teil: 'code', ort, text: 'Eingaben: eine oder zwei nötig' });
   }

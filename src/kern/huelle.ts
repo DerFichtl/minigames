@@ -2,7 +2,7 @@ import { BREITE, HOEHE, type Grafik } from './buehne';
 import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen, MUENZ_ZAEHLER } from './effekte';
 import { type Eingabe, leereEingabe } from './eingabe';
 import { farbe, type Farbe, PALETTE } from './palette';
-import { FigurBewegung, type Stimmung, zeichneBewegteFigur } from './figur';
+import { FigurBewegung, type Stimmung, zeichneBewegteFigur, zeichneFigur } from './figur';
 import { Zuschauer } from './zuschauer';
 import { kasten, muenze, stern } from './formen';
 import type { MiniSpiel, Runde } from './spiel';
@@ -18,6 +18,7 @@ import {
 } from './speicher';
 import { Ton } from './ton';
 import { neuerZufall } from './zufall';
+import { ENDE_PAUSE, Leben } from './leben';
 
 /**
  * Die gemeinsame Hülle um jedes Spiel: Titel-Tafel, Anzeige, Pause, Ende-Tafel, Speichern.
@@ -200,8 +201,8 @@ export function muenzZaehlerZeichnen(g: Grafik, anzahl: number): void {
 }
 
 /** Anzeige oben: Punkte links, Fortschritt als Kästchen rechts. */
-export function anzeigeZeichnen(g: Grafik, punkte: number, fortschritt?: [number, number]): void {
-  text(g, String(punkte), 24, 30, 28, 'hell', 'left');
+export function anzeigeZeichnen(g: Grafik, punkte: number, fortschritt?: [number, number]): number {
+  const breite = text(g, String(punkte), 24, 30, 28, 'hell', 'left');
   if (fortschritt) {
     const [n, gesamt] = fortschritt;
     const b = 10;
@@ -212,6 +213,7 @@ export function anzeigeZeichnen(g: Grafik, punkte: number, fortschritt?: [number
       kasten(g, x0 + i * (b + abstand), 25, b, b, 2);
     }
   }
+  return breite;
 }
 
 // ——— die Hülle selbst ———
@@ -257,6 +259,8 @@ export class Huelle {
   private autoZufall = neuerZufall(4242);
   /** Spielzeit der letzten Runde in Sekunden */
   rundenDauer = 0;
+  /** Leben der laufenden Runde (T-104) */
+  leben: Leben = new Leben();
 
   constructor(
     public spiel: MiniSpiel,
@@ -277,7 +281,9 @@ export class Huelle {
     this.endeWartet = -1;
     this.gesammelt = 0;
     this.zuschauer = this.spiel.zuschauer ? new Zuschauer(this.spiel.zuschauer) : null;
+    this.leben = new Leben(this.spiel.leben, (x, y, rest) => this.lebenVerloren(x, y, rest));
     return this.spiel.neu({
+      leben: this.leben,
       zuschauer: this.zuschauer ?? undefined,
       zufall: neuerZufall(startwert),
       effekte: this.effekte,
@@ -296,6 +302,29 @@ export class Huelle {
       },
     });
   }
+
+  /** Ein Leben ist weg: Kopf platzt, Wackeln, schwacher pinker Blitz, Ton, Zuschauer ärgert sich; bei 0 Ende nach kurzer Pause */
+  private lebenVerloren(x: number | undefined, y: number | undefined, rest: number): void {
+    if (this.phase !== 'spiel' || this.endeWartet >= 0) return;
+    const k = this.lebenKopf(rest);
+    this.ui.splitter(k.x, k.y - 7, 'gefahr', { anzahl: 12, tempo: 160, streuung: Math.PI });
+    if (x !== undefined && y !== undefined) this.effekte.welle(x, y, 'gefahr', 40, 0.3);
+    this.effekte.wackler(1);
+    this.effekte.blitz('gefahr', 0.05);
+    this.ton.spielen('fehler');
+    this.zuschauer?.aergern();
+    if (rest <= 0) {
+      this.endePunkte = Math.max(0, Math.floor(this.runde.anzeige().punkte));
+      this.endeWartet = ENDE_PAUSE;
+    }
+  }
+
+  /** Ort des i-ten Lebens-Kopfes oben (Fußpunkt), rechts neben den Punkten */
+  private lebenKopf(i: number): { x: number; y: number } {
+    return { x: this.lebenX + 10 + i * 20, y: 38 };
+  }
+  /** linker Rand der Lebens-Anzeige (hängt von der Breite der Punkte ab) */
+  private lebenX = 60;
 
   private wechsel(p: Phase): void {
     this.phase = p;
@@ -378,6 +407,7 @@ export class Huelle {
         this.runde.schritt(DT, this.endeWartet >= 0 ? leereEingabe() : ein);
         this.effekte.schritt(DT);
         this.zuschauer?.schritt(DT);
+        this.leben.schritt(DT);
         if (this.endeWartet >= 0) {
           this.endeWartet -= DT;
           if (this.endeWartet <= 0) this.rundeBeenden();
@@ -439,7 +469,9 @@ export class Huelle {
 
     if (this.phase === 'spiel' || this.phase === 'pause') {
       const a = this.runde.anzeige();
-      anzeigeZeichnen(g, a.punkte, a.fortschritt);
+      const breite = anzeigeZeichnen(g, a.punkte, a.fortschritt);
+      this.lebenX = 24 + breite + 14;
+      this.lebenZeichnen(g);
       if (this.spiel.muenzen) muenzZaehlerZeichnen(g, this.effekte.muenzen.gelandet);
     }
     if (this.phase === 'titel') this.titelZeichnen(g);
@@ -473,6 +505,29 @@ export class Huelle {
     this.blende.zeichnen(g);
   }
 
+  /** Leben oben neben den Punkten: kleine Figur-Köpfe; verloren = Umriss in „linie“, der zuletzt verlorene platzt kurz */
+  private lebenZeichnen(g: Grafik): void {
+    const l = this.leben;
+    for (let i = 0; i < l.max; i++) {
+      const k = this.lebenKopf(i);
+      if (i < l.anzahl) {
+        zeichneFigur(g, { x: k.x, y: k.y, groesse: 14, ansicht: 'vorne' });
+        continue;
+      }
+      g.strokeStyle = PALETTE.linie;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(k.x - 5, k.y - 12, 10, 10, 3);
+      g.stroke();
+      // gerade verloren: Kopf bläht sich auf und verblasst
+      const t = l.seitVerlust / 0.3;
+      if (i === l.anzahl && t < 1 && this.o.effekte) {
+        const s = 1 + 0.6 * t;
+        zeichneFigur(g, { x: k.x, y: k.y, groesse: 14, ansicht: 'vorne', stimmung: 'aergert', sb: s, sh: s, deckkraft: 1 - t });
+      }
+    }
+  }
+
   private titelZeichnen(g: Grafik): void {
     abdunkeln(g, 0.6);
     tafel(g, 140, 40, 360, 280);
@@ -503,6 +558,7 @@ export class Huelle {
       gesammelt: this.gesammelt,
       stand: this.stand,
       spiel: this.runde.info?.() ?? null,
+      leben: { anzahl: this.leben.anzahl, max: this.leben.max, geschuetzt: this.leben.geschuetzt },
       zuschauer: this.zuschauer ? { x: this.zuschauer.x, y: this.zuschauer.y, jubel: this.zuschauer.jubelAnzahl, aerger: this.zuschauer.aergerAnzahl } : null,
     };
   }
