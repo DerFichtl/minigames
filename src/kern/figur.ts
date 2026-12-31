@@ -90,6 +90,37 @@ function teileZeichnen(g: Grafik, teile: Teile | undefined, plaetze: TeilPlatz[]
   return gezeichnet;
 }
 
+/** kleinste Größe der Figur: darunter passen zwei 4-px-Augen mit Rand nicht mehr hinein */
+export const FIGUR_MIN = 14;
+
+/** Rand zwischen Auge und Körperkante (px): mindestens 2, bei großen Figuren 12 % */
+export const augenRand = (s: number) => Math.max(2, s * 0.12);
+
+/**
+ * Augen der Figur von der Seite bzw. von vorne (Fußpunkt 0,0, Körper -s/2..s/2 × -s..0) als Rechtecke.
+ * Augen bleiben immer mit augenRand innerhalb des Körpers und sind mindestens 4 px groß (Mindest-Linienstärke).
+ */
+export function augenMasse(
+  s: number,
+  ansicht: 'seite' | 'vorne',
+  blick: number,
+): { x: number; y: number; b: number; h: number; blick: number }[] {
+  const halb = s / 2 - augenRand(s);
+  const ay = -s + Math.round(s * 0.27);
+  const ah = Math.max(4, Math.round(s * 0.27));
+  if (ansicht === 'seite') {
+    const ab = Math.max(4, Math.min(Math.round(s * 0.34), Math.floor(halb)));
+    const vor = Math.max(0, Math.min(Math.round(s * 0.07), Math.floor(halb - ab)));
+    return [{ x: blick > 0 ? vor : -vor - ab, y: ay, b: ab, h: ah, blick }];
+  }
+  const ab = Math.max(4, Math.min(Math.round(s * 0.22), Math.floor(halb) - 1));
+  const abstand = Math.max(1, Math.min(Math.round(s * 0.08), Math.floor(halb - ab)));
+  return [
+    { x: -abstand - ab, y: ay, b: ab, h: ah, blick: 1 },
+    { x: abstand, y: ay, b: ab, h: ah, blick: -1 },
+  ];
+}
+
 /** Zeichnet die Figur. Nur Palettenfarben, keine Schrift, Linien ab 4 px. */
 export function zeichneFigur(g: Grafik, o: FigurOptionen): void {
   const s = o.groesse ?? 30;
@@ -126,18 +157,7 @@ export function zeichneFigur(g: Grafik, o: FigurOptionen): void {
   teileZeichnen(g, o.teile, ['unten', 'oben'], m);
   g.fillStyle = PALETTE.nacht;
   if (!teileZeichnen(g, o.teile, ['auge'], m)) {
-    const ay = -s + Math.round(s * 0.27);
-    const ah = Math.max(4, Math.round(s * 0.27));
-    if (ansicht === 'seite') {
-      const ab = Math.max(4, Math.round(s * 0.34));
-      const ax = blick > 0 ? Math.round(s * 0.07) : -Math.round(s * 0.07) - ab;
-      auge(g, ax, ay, ab, ah, stimmung, blinzeln, blick);
-    } else {
-      const ab = Math.max(4, Math.round(s * 0.22));
-      const abstand = Math.max(3, Math.round(s * 0.08));
-      auge(g, -abstand - ab, ay, ab, ah, stimmung, blinzeln, 1);
-      auge(g, abstand, ay, ab, ah, stimmung, blinzeln, -1);
-    }
+    for (const a of augenMasse(s, ansicht, blick)) auge(g, a.x, a.y, a.b, a.h, stimmung, blinzeln, a.blick);
   }
   teileZeichnen(g, o.teile, ['kopf'], m);
   g.restore();

@@ -12,6 +12,7 @@ import { SPIELE } from '../src/spiele';
 import { bildPruefen } from './bild';
 import { bis, info, oeffnen, pixel, schritte, spielStarten } from './browser';
 import { type Befund, codeRegeln } from './code';
+import { figurGroessenImCode, figurPruefen } from './figur';
 import { laufPruefen } from './lauf';
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -22,7 +23,7 @@ const befunde: Befund[] = [];
 const bericht: string[] = ['# Prüfung', ''];
 
 // 1. Code
-const code = codeRegeln(wurzel, SPIELE);
+const code = [...codeRegeln(wurzel, SPIELE), ...figurPruefen(), ...figurGroessenImCode(wurzel)];
 befunde.push(...code);
 bericht.push(`## 1. Code-Regeln: ${code.length} Befunde`, ...code.map((b) => `- ${b.ort}: ${b.text}`), '');
 

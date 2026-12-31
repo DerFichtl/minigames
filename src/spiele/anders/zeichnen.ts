@@ -4,8 +4,6 @@ import { dreieck, kasten, kreis, stern } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
 import { type Aussehen, ERSCHEINEN, FELD, GROESSE, NACHHER, type Zustand } from './logik';
 
-/** so viele letzte Ergebnisse zeigt die Leiste oben rechts */
-const VERLAUF = 10;
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -128,16 +126,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte, tastatu
   if (rest > 0) {
     g.fillStyle = rest < 0.3 ? PALETTE.gefahr : PALETTE.hell;
     kasten(g, FELD.x, FELD.y + FELD.h + 32, Math.max(8, FELD.b * rest), 8, 4);
-  }
-
-  // die letzten 10 Runden oben rechts: kleine Kreise nach Ergebnis (gold/grün/rot), die laufende blau
-  const ab = Math.max(0, z.ergebnisse.length - (VERLAUF - 1));
-  for (let i = 0; i < VERLAUF; i++) {
-    const e = z.ergebnisse[ab + i];
-    const laufend = ab + i === z.ergebnisse.length;
-    const f: keyof typeof PALETTE = e ? (e.punkte >= 3 ? 'gold' : e.punkte > 0 ? 'gut' : 'gefahr') : laufend ? 'spieler' : 'linie';
-    g.fillStyle = PALETTE[f];
-    kreis(g, 640 - 24 - 5 - (VERLAUF - 1 - i) * 16, 30, 5);
   }
 }
 

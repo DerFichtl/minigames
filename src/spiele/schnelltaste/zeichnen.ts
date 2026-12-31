@@ -132,22 +132,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     g.fillStyle = PALETTE.gefahr;
     if (s > 0.01) kasten(g, x - 24 * s, y - 6 * s, 48 * s, 12 * s, 6 * s);
   }
-
-  // Verlauf oben rechts: die letzten VERLAUF Pfeile, Farbe = wie schnell (gold, grün, hell, rot); rechts der aktuelle
-  const b = 10;
-  const abstand = 6;
-  const x0 = 640 - 24 - VERLAUF * (b + abstand) + abstand;
-  const start = Math.max(0, z.nr + 1 - VERLAUF);
-  for (let k = 0; k < VERLAUF; k++) {
-    const i = start + k;
-    const e = z.ergebnisse[i];
-    g.fillStyle = PALETTE[e ? artFarbe(e.art) : i === z.nr && z.phase === 'zeigt' ? 'spieler' : 'linie'];
-    kasten(g, x0 + k * (b + abstand), 25, b, b, 2);
-  }
 }
-
-/** so viele Pfeile zeigt der Verlauf oben rechts */
-const VERLAUF = 10;
 
 /** Symbol für Titel-Tafel und Map: Pfeil nach rechts in der Scheibe, darunter die vier Felder angedeutet (etwa 80 × 80) */
 export function symbol(g: Grafik): void {

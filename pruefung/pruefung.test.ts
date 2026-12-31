@@ -49,6 +49,22 @@ describe('Prüfwerkzeug', () => {
   });
 });
 
+describe('Figur: Augen', () => {
+  it('Augen liegen in allen Größen innerhalb des Körpers und sind mindestens 4 px groß', async () => {
+    const { figurPruefen } = await import('./figur');
+    expect(figurPruefen()).toEqual([]);
+  });
+  it('erkennt zu große Augen bei kleiner Figur (alte Maße)', async () => {
+    const { figurPruefen } = await import('./figur');
+    // Größe 6: selbst Mindest-Augen passen nicht mehr hinein → Befund
+    expect(figurPruefen([6]).length).toBeGreaterThan(0);
+  });
+  it('im Code wird die Figur nie kleiner als die Mindestgröße gezeichnet', async () => {
+    const { figurGroessenImCode } = await import('./figur');
+    expect(figurGroessenImCode(wurzel)).toEqual([]);
+  });
+});
+
 describe('Hintergrund', () => {
   it('kein Raster: ohne Vignette genau eine Fläche in „nacht“', async () => {
     const { hintergrund } = await import('../src/kern/effekte');
