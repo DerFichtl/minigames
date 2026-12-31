@@ -91,6 +91,14 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(Number(process.env.SPRUNG ?? 5))(j, v),
     nach: Number(process.env.NACH ?? 8),
   },
+  auffangen: {
+    alt: 'game4-spiel.png',
+    altName: 'game4',
+    // Fang ab der 8. Kugel, während noch eine Kugel fällt; kurz danach: Funken, Welle, Popup
+    moment: (j, v) =>
+      (j?.punkte ?? 0) > (v?.punkte ?? 0) && ab(8)(j) && ((j as { spiel?: { kugeln?: unknown[] } })?.spiel?.kugeln?.length ?? 0) >= 1,
+    nach: Number(process.env.NACH ?? 6),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
