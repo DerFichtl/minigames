@@ -2,6 +2,7 @@ import type { MiniSpiel } from '../kern/spiel';
 import { auffangen } from './auffangen';
 import { ausweichen } from './ausweichen';
 import { fangmich } from './fangmich';
+import { farbwort } from './farbwort';
 import { klickjagd } from './klickjagd';
 import { merken } from './merken';
 import { schnelltaste } from './schnelltaste';
@@ -11,7 +12,7 @@ import { stapeln } from './stapeln';
 import { stopp } from './stopp';
 
 /** Alle Spiele (Reihenfolge wie in ERHEBUNG.md). */
-export const SPIELE: MiniSpiel[] = [stapeln, stopp, schnelltaste, fangmich, klickjagd, springen, spurwechsel, ausweichen, auffangen, merken];
+export const SPIELE: MiniSpiel[] = [stapeln, stopp, schnelltaste, fangmich, klickjagd, springen, spurwechsel, ausweichen, auffangen, merken, farbwort];
 
 export function spielMitId(id: string | null): MiniSpiel | undefined {
   return SPIELE.find((s) => s.id === id);

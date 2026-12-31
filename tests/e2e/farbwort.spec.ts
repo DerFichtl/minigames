@@ -1,0 +1,132 @@
+import { expect, type Page, test } from '@playwright/test';
+import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { feldMitte } from '../../src/spiele/farbwort/logik';
+
+function fehlerSammeln(page: Page): string[] {
+  const f: string[] = [];
+  page.on('pageerror', (e) => f.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') f.push(m.text());
+  });
+  return f;
+}
+
+interface FInfo {
+  phase: string;
+  punkte: number;
+  rundenDauer: number;
+  sterne: number | null;
+  spiel: {
+    phase: string;
+    nr: number;
+    auswahl: number;
+    richtigAnz: number;
+    fehl: number;
+    aufgabe: { regel: string; richtig: number; falle: number; alter: number; wechsel: boolean } | null;
+  } | null;
+}
+const fi = async (p: Page) => (await info(p)) as unknown as FInfo;
+
+test('Farbwort in Echtzeit: Start, Zifferntaste wählt richtig', async ({ page }) => {
+  const fehler = fehlerSammeln(page);
+  await oeffnen(page, '/', '?spiel=farbwort&leer&seed=2');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await fi(page)).spiel?.phase, { timeout: 5000 }).toBe('aufgabe');
+  const r = (await fi(page)).spiel!.aufgabe!.richtig;
+  await page.keyboard.press(`Digit${r + 1}`);
+  await expect.poll(async () => (await fi(page)).spiel?.richtigAnz).toBe(1);
+  expect(fehler).toEqual([]);
+});
+
+test('Farbwort nur mit Tastatur: Ziffern und Pfeile, bis zum Ende', async ({ page }) => {
+  const fehler = fehlerSammeln(page);
+  await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=3');
+  await page.evaluate(() => localStorage.clear());
+  await schritte(page, 20);
+  await page.keyboard.press('Enter');
+  await schritte(page, 30);
+  expect((await fi(page)).phase).toBe('spiel');
+  let n = 0;
+  let art = 0;
+  const regeln = new Set<string>();
+  while ((await fi(page)).phase === 'spiel' && n < 800) {
+    const s = (await fi(page)).spiel!;
+    if (s.phase === 'aufgabe' && s.aufgabe && s.aufgabe.alter > 0.4) {
+      regeln.add(s.aufgabe.regel);
+      const f = s.aufgabe.richtig;
+      if (art % 2 === 0) await page.keyboard.press(`Digit${f + 1}`);
+      else {
+        let a = s.auswahl;
+        while (a !== f) {
+          await page.keyboard.press(f > a ? 'ArrowRight' : 'ArrowLeft');
+          await schritte(page, 1);
+          a = (await fi(page)).spiel!.auswahl;
+        }
+        await page.keyboard.press('Space');
+      }
+      art++;
+    }
+    await schritte(page, 3);
+    n++;
+  }
+  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const i = await fi(page);
+  expect(i.phase).toBe('ende');
+  expect(i.spiel!.richtigAnz).toBe(16);
+  expect(regeln.size).toBe(2);
+  expect(i.rundenDauer).toBeGreaterThan(10);
+  expect(i.rundenDauer).toBeLessThan(60);
+  expect(i.sterne).toBe(3);
+  const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
+  expect(gespeichert.spiele.farbwort.runden).toBe(1);
+  expect(fehler).toEqual([]);
+});
+
+test('Farbwort nur mit der Maus: Falle, Ablauf, Treffer, Ende, „Nochmal“', async ({ page }) => {
+  const fehler = fehlerSammeln(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=5&leer');
+  await schritte(page, 20);
+  await page.mouse.click(320, 180);
+  await schritte(page, 30);
+  expect((await fi(page)).phase).toBe('spiel');
+  let n = 0;
+  while ((await fi(page)).phase === 'spiel' && n < 800) {
+    const s = (await fi(page)).spiel!;
+    if (s.phase === 'aufgabe' && s.aufgabe && s.aufgabe.alter > 0.4) {
+      // Aufgabe 1: in die Falle; jede 5.: ablaufen lassen; sonst richtig
+      if (s.nr === 1) {
+        const m = feldMitte(s.aufgabe.falle);
+        await page.mouse.click(m.x, m.y);
+      } else if (s.nr % 5 !== 0) {
+        const m = feldMitte(s.aufgabe.richtig);
+        await page.mouse.click(m.x, m.y);
+      }
+    }
+    await schritte(page, 3);
+    n++;
+  }
+  await bis(page, (i) => i?.phase === 'ende', 200, 5);
+  const i = await fi(page);
+  expect(i.phase).toBe('ende');
+  expect(i.spiel!.fehl).toBe(4);
+  expect(i.spiel!.richtigAnz).toBe(12);
+  await schritte(page, 60);
+  await page.mouse.click(240, 290);
+  await schritte(page, 50);
+  const j = await fi(page);
+  expect(j.phase).toBe('spiel');
+  expect(j.punkte).toBe(0);
+  expect(fehler).toEqual([]);
+});
+
+test('Farbwort: Demo-Spieler beendet eine Runde mit Sternen', async ({ page }) => {
+  const fehler = fehlerSammeln(page);
+  await oeffnen(page, '/', '?spiel=farbwort&standbild&seed=1&leer&auto=demo');
+  await schritte(page, 20);
+  await page.keyboard.press('Space');
+  expect(await bis(page, (i) => i?.phase === 'ende', 6000, 30)).toBe(true);
+  expect((await fi(page)).sterne).toBeGreaterThanOrEqual(2);
+  expect(fehler).toEqual([]);
+});

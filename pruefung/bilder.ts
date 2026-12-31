@@ -99,6 +99,13 @@ export const PLAENE: Record<string, BildPlan> = {
       (j?.punkte ?? 0) > (v?.punkte ?? 0) && ab(8)(j) && ((j as { spiel?: { kugeln?: unknown[] } })?.spiel?.kugeln?.length ?? 0) >= 1,
     nach: Number(process.env.NACH ?? 6),
   },
+  farbwort: {
+    alt: 'game16-spiel.png',
+    altName: 'game16',
+    // schnell richtig (Punkte +2) ab Aufgabe 5, kurz danach: richtiges Feld leuchtet, Funken, Stern
+    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
+    nach: Number(process.env.NACH ?? 5),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
