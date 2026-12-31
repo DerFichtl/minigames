@@ -118,6 +118,14 @@ export const PLAENE: Record<string, BildPlan> = {
       ),
     nach: Number(process.env.NACH ?? 4),
   },
+  schloss: {
+    alt: 'game12-spiel.png',
+    altName: 'game12',
+    // Schloss springt auf (Punkte steigen) ab dem 3. Schloss, kurz danach: Bügel oben, Funken, Welle
+    moment: (j, v) =>
+      (j?.punkte ?? 0) > (v?.punkte ?? 0) && ((j as { spiel?: { nr?: number } })?.spiel?.nr ?? 0) >= 3,
+    nach: Number(process.env.NACH ?? 8),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
