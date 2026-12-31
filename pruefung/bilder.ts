@@ -68,6 +68,13 @@ export const PLAENE: Record<string, BildPlan> = {
       (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 6) && (j as { spiel?: { ueberLoch?: boolean } })?.spiel?.ueberLoch === true,
     nach: Number(process.env.NACH ?? 0),
   },
+  ausweichen: {
+    alt: 'game11-spiel.png',
+    altName: 'game11',
+    // Treffer (Punkte sinken) nach dem ersten Drittel, kurz danach: Splitter, Welle, Blinken
+    moment: (j, v) => (j?.punkte ?? 0) < (v?.punkte ?? 0) && ab(4)(j),
+    nach: Number(process.env.NACH ?? 6),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
