@@ -40,17 +40,17 @@ describe('Das Andere: Regeln', () => {
       for (let g = 0; g < 3; g++) expect(new Set(p.slice(g * 3, g * 3 + 3).map((x) => x.merkmal)).size).toBe(3);
       for (let i = 1; i < p.length; i++) expect(p[i].stufe).toBeGreaterThanOrEqual(p[i - 1].stufe);
       expect(p[0].stufe).toBe(0);
-      expect(p[9].stufe).toBe(3);
+      expect(p[9].stufe).toBe(2);
     }
   });
 
   it('Abweichung unterscheidet sich genau im Merkmal der Runde', () => {
     for (let n = 1; n < 60; n++) {
       for (const m of ['farbe', 'form', 'drehung'] as Merkmal[]) {
-        for (let st = 0; st < 4; st++) {
+        for (let st = 0; st < 3; st++) {
           const { normal, abweichung } = aussehenFuer(m, st, neuerZufall(n));
           const anders = (Object.keys(normal) as (keyof typeof normal)[]).filter((k) => normal[k] !== abweichung[k]);
-          if (m === 'farbe') expect(anders.every((k) => k === 'farbe' || k === 'deckkraft')).toBe(true);
+          if (m === 'farbe') expect(anders).toEqual(['farbe']);
           if (m === 'form') expect(anders).toEqual(['form']);
           if (m === 'drehung') {
             expect(anders).toEqual(['drehung']);

@@ -29,7 +29,7 @@ export const SPERRE = 0.4;
 export const SCHNELL = 1.5;
 export const GUT = 3;
 
-export type Form = 'kreis' | 'kasten' | 'dreieck' | 'stern' | 'rund' | 'tropfen';
+export type Form = 'kreis' | 'kasten' | 'dreieck' | 'stern' | 'tropfen';
 export interface Aussehen {
   form: Form;
   farbe: Farbe;
@@ -39,25 +39,22 @@ export interface Aussehen {
 }
 export type Merkmal = 'farbe' | 'form' | 'drehung';
 
-/** Unterschiede je Merkmal, vom groben zum feinen */
+/** Unterschiede je Merkmal, vom groben zum feinen (3 Stufen; die feinste vierte ist auf Wunsch weggefallen) */
 export const STUFEN: Record<Merkmal, [Partial<Aussehen>, Partial<Aussehen>][]> = {
   farbe: [
     [{ farbe: 'hell' }, { farbe: 'gold' }],
     [{ farbe: 'spieler' }, { farbe: 'hell' }],
     [{ farbe: 'gut' }, { farbe: 'spieler' }],
-    [{ farbe: 'hell' }, { farbe: 'hell', deckkraft: 0.62 }],
   ],
   form: [
     [{ form: 'kreis' }, { form: 'dreieck' }],
     [{ form: 'kasten' }, { form: 'kreis' }],
     [{ form: 'stern' }, { form: 'dreieck' }],
-    [{ form: 'kasten' }, { form: 'rund' }],
   ],
   drehung: [
     [{ drehung: 0 }, { drehung: 180 }],
     [{ drehung: 0 }, { drehung: 90 }],
     [{ drehung: 0 }, { drehung: 45 }],
-    [{ drehung: 0 }, { drehung: 25 }],
   ],
 };
 
@@ -96,7 +93,7 @@ export type Ereignis =
 
 type Quelle = Pick<Zufall, 'bereich' | 'ganz' | 'chance' | 'wahl'>;
 
-/** Merkmal und Stufe einer Runde: Merkmal wechselt (Reihenfolge zufällig je Dreiergruppe), Stufe steigt alle 3 Runden */
+/** Merkmal und Stufe einer Runde: Merkmal wechselt (Reihenfolge zufällig je Dreiergruppe), Stufe steigt alle 3 Runden bis zur dritten */
 export function plan(zufall: Quelle): { merkmal: Merkmal; stufe: number }[] {
   const out: { merkmal: Merkmal; stufe: number }[] = [];
   for (let g = 0; g < 4; g++) {
@@ -105,7 +102,7 @@ export function plan(zufall: Quelle): { merkmal: Merkmal; stufe: number }[] {
       const j = zufall.ganz(0, i);
       [m[i], m[j]] = [m[j], m[i]];
     }
-    for (const x of m) if (out.length < RUNDEN) out.push({ merkmal: x, stufe: Math.min(3, g) });
+    for (const x of m) if (out.length < RUNDEN) out.push({ merkmal: x, stufe: Math.min(STUFEN.farbe.length - 1, g) });
   }
   return out;
 }
@@ -121,7 +118,7 @@ export function aussehenFuer(merkmal: Merkmal, stufe: number, zufall: Quelle): {
   if (merkmal === 'drehung') basis.form = zufall.chance(0.5) ? 'tropfen' : 'dreieck';
   if (merkmal === 'farbe' && basis.form === 'tropfen') basis.form = 'kreis';
   const [a, b] = STUFEN[merkmal][stufe];
-  const tausch = zufall.chance(0.5) && merkmal !== 'drehung' && !(merkmal === 'farbe' && stufe === 3);
+  const tausch = zufall.chance(0.5) && merkmal !== 'drehung';
   const normal = { ...basis, ...(tausch ? b : a) };
   const abweichung = { ...basis, ...(tausch ? a : b) };
   if (merkmal === 'drehung') {

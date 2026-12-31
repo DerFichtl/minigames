@@ -44,9 +44,6 @@ export function form(g: Grafik, s: Aussehen, r = GROESSE): void {
     case 'kasten':
       kasten(g, -r, -r, 2 * r, 2 * r, 4);
       break;
-    case 'rund':
-      kasten(g, -r, -r, 2 * r, 2 * r, r * 0.8);
-      break;
     case 'stern':
       stern(g, 0, 0, r * 1.15);
       break;
