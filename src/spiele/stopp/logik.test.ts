@@ -3,9 +3,7 @@ import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
 import {
-  BLOECKE,
   bewerten,
-  DURCHGAENGE,
   type Ereignis,
   naechster,
   neuerZustand,
@@ -14,6 +12,9 @@ import {
   schritt,
   SPALTEN,
   STERNE,
+  TEMPO,
+  TEMPO_MAX,
+  tempoFaktor,
   TREFFER,
   UNTEN,
   vorhersage,
@@ -124,31 +125,24 @@ describe('Stopp!: Regeln', () => {
     expect(z.bloecke.every((b) => b.ergebnis === null)).toBe(true);
   });
 
-  it(`Rundenende nach ${DURCHGAENGE} Durchgängen, danach passiert nichts mehr`, () => {
+  it('endlos: Durchgang folgt auf Durchgang, Tempo steigt bis zur Obergrenze', () => {
     const z = neuerZustand(zufall);
     const alle: Ereignis[] = [];
-    for (let i = 0; i < BLOECKE; i++) alle.push(...stoppen(z, i % 4 === 0 ? daneben : treffer));
-    for (let i = 0; i < 120; i++) alle.push(...s(z));
-    const ende = alle.filter((e) => e.art === 'ende');
-    expect(ende).toEqual([{ art: 'ende', punkte: z.punkte }]);
-    expect(z.phase).toBe('fertig');
-    expect(z.gestoppt).toBe(BLOECKE);
-    expect(z.treffer + z.fehl).toBe(BLOECKE);
-    expect(s(z, true)).toEqual([]);
+    for (let i = 0; i < 18; i++) alle.push(...stoppen(z, i % 4 === 0 ? daneben : treffer));
+    bisFaehrt(z);
+    expect(z.durchgang).toBe(6);
+    expect(z.gestoppt).toBe(18);
+    expect(z.treffer + z.fehl).toBe(18);
+    expect(z.bloecke[0].tempo).toBeCloseTo(TEMPO[0] * tempoFaktor(6), 5);
+    expect(tempoFaktor(100)).toBe(TEMPO_MAX);
   });
 });
 
 describe('Stopp!: Sterne', () => {
-  it('Schwellen 8 / 15 / 21', () => {
-    expect(STERNE).toEqual([8, 15, 21]);
-    expect(sterneFuer(7, STERNE)).toBe(0);
-    // alle getroffen, keiner perfekt = 2 Sterne
-    expect(sterneFuer(BLOECKE, STERNE)).toBe(2);
-  });
-  it('perfekte Runde = 30 Punkte = 3 Sterne', () => {
-    const z = neuerZustand(zufall);
-    for (let i = 0; i < BLOECKE; i++) stoppen(z, perfekt);
-    expect(z.punkte).toBe(30);
-    expect(sterneFuer(z.punkte, STERNE)).toBe(3);
+  it('Schwellen steigen', () => {
+    expect(STERNE[0]).toBeGreaterThan(0);
+    expect(STERNE[1]).toBeGreaterThan(STERNE[0]);
+    expect(STERNE[2]).toBeGreaterThan(STERNE[1]);
+    expect(sterneFuer(STERNE[2], STERNE)).toBe(3);
   });
 });

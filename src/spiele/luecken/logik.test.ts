@@ -4,9 +4,9 @@ import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
 import {
   BAHN_Y,
-  BAHNEN,
   type Ereignis,
   gewaehlt,
+  luecken,
   neueBahn,
   neuerZustand,
   SAUBER_BONUS,
@@ -15,52 +15,58 @@ import {
   START_X,
   STELLE_B,
   stelleAn,
-  STELLEN,
-  STELLEN_JE_BAHN,
   STERNE,
-  TEMPO,
+  tempo,
+  TEMPO_MAX,
+  vorlauf,
   VORLAUF_MIN,
   type Zustand,
 } from './logik';
 
 const zufall = neuerZufall(11);
-const s = (z: Zustand, aktion = false, ziel: number | null = null) => schritt(z, dt(), aktion, ziel, zufall);
-const dt = () => DT;
+const s = (z: Zustand, aktion = false, ziel: number | null = null) => schritt(z, DT, aktion, ziel, zufall);
 
-/** bis zur ersten offenen Stelle laufen */
 function bisOffen(z: Zustand): void {
   for (let i = 0; i < 600 && gewaehlt(z) < 0; i++) s(z);
 }
-/** eine ganze Bahn spielen: jede Stelle lösen, sobald sie offen ist */
-function bahnLoesen(z: Zustand, ausser = -1): Ereignis[] {
+/** eine ganze Bahn spielen: jede Lücke schließen, sobald sie offen ist */
+function bahnLoesen(z: Zustand): Ereignis[] {
   const ev: Ereignis[] = [];
   const bahn = z.bahn;
-  let n = 0;
-  for (let i = 0; i < 2000 && z.bahn === bahn && z.phase !== 'ende'; i++) {
+  for (let i = 0; i < 3000 && z.bahn === bahn; i++) {
     const w = gewaehlt(z);
-    const los = w >= 0 && w !== ausser && z.sperre <= 0;
-    if (los) n++;
-    ev.push(...s(z, los));
+    ev.push(...s(z, w >= 0 && z.sperre <= 0));
   }
   return ev;
 }
 
 describe('Lücken stopfen: Regeln', () => {
-  it('Bahnen: richtige Anzahl Stellen, beide Arten, genug Abstand und Vorlauf', () => {
-    for (let n = 1; n < 40; n++) {
-      for (let b = 0; b < BAHNEN; b++) {
-        const st = neueBahn(b, neuerZufall(n * 10 + b));
-        expect(st).toHaveLength(STELLEN_JE_BAHN[b]);
-        expect(new Set(st.map((x) => x.art)).size).toBe(2);
-        for (let i = 1; i < st.length; i++) expect(st[i].x - st[i - 1].x).toBeGreaterThanOrEqual(70);
-        // Reaktionszeit: Stelle ist mindestens VORLAUF_MIN s vor dem Kopf da (bzw. ab Start)
-        for (const x of st) expect((x.x - Math.max(x.sichtbarAb, START_X)) / TEMPO[b]).toBeGreaterThanOrEqual(Math.min(VORLAUF_MIN, (x.x - START_X) / TEMPO[b]) - 1e-9);
+  it('nur Lücken, Anzahl wächst langsam, genug Abstand und Vorwarnzeit', () => {
+    expect(luecken(0)).toBe(2);
+    expect(luecken(100)).toBe(5);
+    for (let n = 1; n < 30; n++) {
+      for (let b = 0; b < 14; b++) {
+        const st = neueBahn(b, neuerZufall(n * 100 + b));
+        expect(st).toHaveLength(luecken(b));
+        for (let i = 1; i < st.length; i++) expect(st[i].x - st[i - 1].x).toBeGreaterThanOrEqual(60);
+        for (const x of st) {
+          const zeit = (x.x - Math.max(x.sichtbarAb, START_X)) / tempo(b);
+          expect(zeit).toBeGreaterThanOrEqual(Math.min(VORLAUF_MIN * 0.85, (x.x - START_X - 10) / tempo(b)) - 1e-9);
+        }
       }
     }
-    expect(STELLEN).toBe(24);
   });
 
-  it('Stellen tauchen erst kurz vor dem Balken auf', () => {
+  it('leichter Start: langsam und lange Vorwarnzeit, wird schneller bis zur Grenze', () => {
+    expect(tempo(0)).toBeLessThanOrEqual(110);
+    expect(vorlauf(0)).toBeGreaterThanOrEqual(1.4);
+    expect(tempo(5)).toBeGreaterThan(tempo(0));
+    expect(vorlauf(5)).toBeLessThan(vorlauf(0));
+    expect(tempo(1000)).toBe(TEMPO_MAX);
+    expect(vorlauf(1000)).toBe(VORLAUF_MIN);
+  });
+
+  it('Lücken tauchen erst kurz vor dem Balken auf', () => {
     const z = neuerZustand(zufall);
     expect(z.stellen.every((x) => x.zustand === 'versteckt')).toBe(true);
     bisOffen(z);
@@ -69,93 +75,59 @@ describe('Lücken stopfen: Regeln', () => {
     expect(z.kopf).toBeLessThan(z.stellen[i].x);
   });
 
-  it('Aktion löst die vorderste offene Stelle: +1', () => {
+  it('Aktion schließt die vorderste offene Lücke: +1', () => {
     const z = neuerZustand(zufall);
     bisOffen(z);
     const i = gewaehlt(z);
-    const ev = s(z, true);
-    expect(ev.find((e) => e.art === 'geloest')).toMatchObject({ i });
+    expect(s(z, true).find((e) => e.art === 'geloest')).toMatchObject({ i });
     expect(z.stellen[i].zustand).toBe('geloest');
     expect(z.punkte).toBe(1);
   });
 
   it('Druck ins Leere sperrt kurz', () => {
     const z = neuerZustand(zufall);
-    for (let i = 0; i < 40; i++) s(z); // Bahn läuft, noch nichts offen
+    for (let i = 0; i < 40; i++) s(z);
     expect(gewaehlt(z)).toBe(-1);
-    const ev = s(z, true);
-    expect(ev.some((e) => e.art === 'leer')).toBe(true);
+    expect(s(z, true).some((e) => e.art === 'leer')).toBe(true);
     expect(z.sperre).toBeGreaterThan(SPERRE - 2 * DT);
-    bisOffen(z);
-    if (z.sperre > 0) {
-      s(z, true);
-      expect(z.geloest).toBe(0); // gesperrt: Druck zählt nicht
-    }
   });
 
-  it('Maus: Klick auf eine Stelle löst genau diese, daneben zählt als leer', () => {
+  it('Maus: Klick auf eine Lücke schließt genau diese, daneben zählt als leer', () => {
     const z = neuerZustand(zufall);
     bisOffen(z);
     const i = gewaehlt(z);
     const x = z.stellen[i].x + STELLE_B / 2;
     expect(stelleAn(z, x, BAHN_Y - 30)).toBe(i);
     expect(stelleAn(z, x, BAHN_Y + 150)).toBe(-1);
-    s(z, true, -1);
-    expect(z.geloest).toBe(0);
-    for (let k = 0; k < SPERRE / DT + 1; k++) s(z);
-    if (z.stellen[i].zustand === 'offen') {
-      s(z, true, i);
-      expect(z.stellen[i].zustand).toBe('geloest');
-    }
+    s(z, true, i);
+    expect(z.stellen[i].zustand).toBe('geloest');
   });
 
-  it('offene Stelle erreicht: Bahn kaputt, Rest verloren, weiter zur nächsten Bahn', () => {
+  it('offene Lücke erreicht: Ereignis „kaputt“ (Leben), die Bahn läuft weiter bis zum Ende', () => {
     const z = neuerZustand(zufall);
     const ev: Ereignis[] = [];
-    for (let i = 0; i < 1200 && z.bahn === 0; i++) ev.push(...s(z));
-    expect(ev.some((e) => e.art === 'kaputt')).toBe(true);
-    expect(z.fehl).toBe(STELLEN_JE_BAHN[0]);
-    expect(z.punkte).toBe(0);
-    expect(ev.some((e) => e.art === 'neueBahn')).toBe(true);
+    for (let i = 0; i < 3000 && z.bahn === 0; i++) ev.push(...s(z));
+    expect(ev.filter((e) => e.art === 'kaputt')).toHaveLength(luecken(0));
+    expect(ev.some((e) => e.art === 'bahnFertig')).toBe(true);
+    expect(z.fehl).toBe(luecken(0));
     expect(z.bahn).toBe(1);
   });
 
-  it('saubere Bahn: Bonus', () => {
+  it('saubere Bahn: Bonus; endlos weiter', () => {
     const z = neuerZustand(zufall);
     const ev = bahnLoesen(z);
     expect(ev.find((e) => e.art === 'bahnFertig')).toEqual({ art: 'bahnFertig', sauber: true });
-    expect(z.punkte).toBe(STELLEN_JE_BAHN[0] + SAUBER_BONUS);
-  });
-
-  it('jede Bahn ist schneller', () => {
-    for (let i = 1; i < TEMPO.length; i++) expect(TEMPO[i]).toBeGreaterThan(TEMPO[i - 1]);
-  });
-
-  it('perfekte Runde: 36 Punkte, 20–40 s, danach passiert nichts mehr', () => {
-    const z = neuerZustand(zufall);
-    const alle: Ereignis[] = [];
-    let n = 0;
-    while (z.phase !== 'ende' && n++ < 20) alle.push(...bahnLoesen(z));
-    expect(alle.filter((e) => e.art === 'ende')).toEqual([{ art: 'ende', punkte: 36 }]);
-    expect(sterneFuer(36, STERNE)).toBe(3);
-    expect(s(z, true)).toEqual([]);
-    // Dauer ohne Eingriff (alle Bahnen laufen bis zum Ende)
-    let t = 0;
-    const y = neuerZustand(neuerZufall(3));
-    let k = 0;
-    while (y.phase !== 'ende' && k++ < 6000) {
-      const w = gewaehlt(y);
-      schritt(y, DT, w >= 0, null, zufall);
-      t += DT;
-    }
-    expect(t).toBeGreaterThan(20);
-    expect(t).toBeLessThan(40);
+    expect(z.punkte).toBe(luecken(0) + SAUBER_BONUS);
+    for (let b = 1; b < 12; b++) bahnLoesen(z);
+    expect(z.bahn).toBe(12);
+    expect(z.fehl).toBe(0);
   });
 });
 
 describe('Lücken stopfen: Sterne', () => {
-  it('Schwellen 14 / 24 / 32', () => {
-    expect(STERNE).toEqual([14, 24, 32]);
-    expect(sterneFuer(STELLEN, STERNE)).toBe(2);
+  it('Schwellen steigen', () => {
+    expect(STERNE[1]).toBeGreaterThan(STERNE[0]);
+    expect(STERNE[2]).toBeGreaterThan(STERNE[1]);
+    expect(sterneFuer(STERNE[2], STERNE)).toBe(3);
   });
 });

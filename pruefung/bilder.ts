@@ -37,7 +37,8 @@ export const PLAENE: Record<string, BildPlan> = {
     alt: 'game1-spiel.png',
     altName: 'game1',
     // perfekter Stopp (Punkte +2) ab dem 4. Block, dann ein paar Schritte für Funken und Welle
-    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 4))(j),
+    moment: (j, v) =>
+      sprung(2)(j, v) && ((j as { spiel?: { gestoppt?: number } })?.spiel?.gestoppt ?? 0) >= Number(process.env.AUFPRALL ?? 4),
     nach: Number(process.env.NACH ?? 5),
   },
   fangmich: {
@@ -115,9 +116,7 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) =>
       sprung(1)(j, v) &&
       (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 8) &&
-      ((j as { spiel?: { stellen?: { art: string; zustand: string }[] } })?.spiel?.stellen ?? []).some(
-        (s) => s.art === 'luecke' && s.zustand === 'offen',
-      ),
+      ((j as { spiel?: { stellen?: { zustand: string }[] } })?.spiel?.stellen ?? []).some((s) => s.zustand === 'offen'),
     nach: Number(process.env.NACH ?? 4),
   },
   schloss: {
@@ -131,8 +130,9 @@ export const PLAENE: Record<string, BildPlan> = {
   anders: {
     alt: 'game6-spiel.png',
     altName: 'game6',
-    // schnell gefunden (+3) ab Runde 7: viele Formen, Lösung springt auf
-    moment: (j, v) => sprung(3)(j, v) && ((j as { spiel?: { runde?: number } })?.spiel?.runde ?? 0) >= Number(process.env.AB_RUNDE ?? 6),
+    // gefunden (+2 oder +3) ab Runde 6: viele Formen, Lösung springt auf
+    moment: (j, v) =>
+      (j?.punkte ?? 0) - (v?.punkte ?? 0) >= 2 && ((j as { spiel?: { runde?: number } })?.spiel?.runde ?? 0) >= Number(process.env.AB_RUNDE ?? 5),
     nach: Number(process.env.NACH ?? 4),
   },
 };
@@ -190,7 +190,7 @@ async function spielBilder(p: Page, id: string, plan: BildPlan): Promise<void> {
   await schritte(p, plan.nach);
   const spielPng = await p.screenshot({ path: join(ziel, `${id}-spiel.png`) });
 
-  await bis(p, (i) => i?.phase === 'ende', 6000, 10);
+  await bis(p, (i) => i?.phase === 'ende', 60 * 200, 10); // endlose Spiele: bis 200 s
   await schritte(p, 150);
   await p.screenshot({ path: join(ziel, `${id}-ende.png`) });
   await vorherNachher(id, plan, spielPng, SPIELE.find((s) => s.id === id)?.titel ?? id);

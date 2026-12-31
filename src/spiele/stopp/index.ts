@@ -1,12 +1,13 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
 import { DT } from '../../kern/schleife';
-import { BLOCK, BLOECKE, neuerZustand, schritt, SPALTEN, STERNE, TREFFER, vorhersage, ZONE_Y } from './logik';
+import { BLOCK, neuerZustand, schritt, SPALTEN, STERNE, TREFFER, vorhersage, ZONE_Y } from './logik';
 import { ansichtSchritt, ergebnisFarbe, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const stopp: MiniSpiel = {
   id: 'stopp',
   titel: 'Stopp!',
   regel: 'Halte die Blöcke nacheinander in der grünen Zone an.',
+  leben: 3,
   eingaben: ['aktion'],
   sterne: STERNE,
   steuerung: 'Leertaste oder Klick: anhalten',
@@ -16,7 +17,9 @@ export const stopp: MiniSpiel = {
     const z = neuerZustand(k.zufall);
     const a = neueAnsicht();
     const fx = k.effekte;
-    let demoZiel = k.zufall.bereich(-TREFFER + 2, TREFFER - 2);
+    let demoZiel = k.zufall.bereich(-TREFFER + 8, TREFFER - 8);
+    /** Demo-Spieler: Zeit-Ungenauigkeit wie ein Mensch (bis ±35 ms), wirkt bei hohem Tempo stärker */
+    let demoUngenau = k.zufall.bereich(-1, 1);
     return {
       schritt(dt, e) {
         const ev = schritt(z, dt, e.aktion, k.zufall);
@@ -24,7 +27,8 @@ export const stopp: MiniSpiel = {
         for (const x of ev) {
           switch (x.art) {
             case 'stopp': {
-              demoZiel = k.zufall.bereich(-TREFFER + 2, TREFFER - 2);
+              demoZiel = k.zufall.bereich(-TREFFER + 8, TREFFER - 8);
+              demoUngenau = k.zufall.bereich(-1, 1);
               a.aufleuchten[x.spalte] = 1;
               a.federn[x.spalte].stoss(x.ergebnis === 'daneben' ? 2 : 3);
               const f = ergebnisFarbe(x.ergebnis);
@@ -32,9 +36,8 @@ export const stopp: MiniSpiel = {
                 fx.splitter(x.x, x.y, 'gefahr', { anzahl: 14, tempo: 240 });
                 fx.welle(x.x, x.y, 'gefahr', 46, 0.35);
                 fx.popup(x.x, x.y - BLOCK / 2 - 14, 'minus', 'gefahr');
-                fx.wackler(2);
-                k.zuschauer?.aergern();
-                k.ton.spielen('fehler');
+                // Leben weg (Wackeln, Ton, Zuschauer macht die Hülle)
+                k.leben.verlieren(x.x, x.y);
               } else {
                 // Bremsfunken nach oben und unten aus der Schiene
                 fx.funken(x.x, x.y - BLOCK / 2, [f, 'hell'], { anzahl: 7, winkel: -Math.PI / 2, streuung: 0.6, tempo: 260 });
@@ -51,14 +54,13 @@ export const stopp: MiniSpiel = {
               break;
             }
             case 'zeit':
-              k.zuschauer?.aergern();
               for (const s of x.spalten) {
                 const b = z.bloecke[s];
                 fx.splitter(SPALTEN[s], b.y, 'gefahr', { anzahl: 12, tempo: 220 });
                 a.federn[s].stoss(2);
               }
-              fx.wackler(2);
-              k.ton.spielen('fehler');
+              // Zeit vorbei: kostet zusammen ein Leben
+              k.leben.verlieren(320, ZONE_Y);
               break;
             case 'durchgang':
               if (x.alleGetroffen) {
@@ -69,9 +71,6 @@ export const stopp: MiniSpiel = {
             case 'neu':
               k.ton.spielen('klick');
               break;
-            case 'ende':
-              k.ende({ punkte: x.punkte });
-              break;
           }
         }
       },
@@ -79,12 +78,18 @@ export const stopp: MiniSpiel = {
         zeichnen(g, z, a, fx);
       },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [z.gestoppt, BLOECKE] };
+        return { punkte: z.punkte };
+      },
+      info() {
+        const v = vorhersage(z, DT);
+        return { durchgang: z.durchgang, gestoppt: z.gestoppt, treffer: z.treffer, abstand: v ? v.abstand : null };
       },
       demo() {
         const v = vorhersage(z, DT);
         // guter, aber nicht perfekter Spieler: drückt, wenn der Block nahe am gewählten Ziel steht
-        return v !== null && Math.abs(v.abstand - demoZiel) < Math.max(3, v.schrittweite / 2 + 0.5);
+        if (v === null) return false;
+        const ziel = demoZiel + demoUngenau * v.schrittweite * 60 * 0.035;
+        return Math.abs(v.abstand - ziel) < Math.max(3, v.schrittweite / 2 + 0.5);
       },
     };
   },

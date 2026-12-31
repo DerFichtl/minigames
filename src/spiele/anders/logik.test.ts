@@ -10,14 +10,15 @@ import {
   GROESSE,
   type Merkmal,
   neuerZustand,
-  plan,
   punkteFuer,
   rahmenBewegen,
   RASTER,
-  RUNDEN,
+  rasterFuer,
+  stufeFuer,
+  zeitFuer,
+  ZEIT_MIN,
   schritt,
   STERNE,
-  ZEIT,
 } from './logik';
 
 const zufall = neuerZufall(21);
@@ -33,15 +34,28 @@ function warten(z: Z, sek: number): Ereignis[] {
 }
 
 describe('Das Andere: Regeln', () => {
-  it('Plan: alle drei Merkmale wechseln sich ab, Unterschied wird feiner', () => {
-    for (let n = 1; n < 30; n++) {
-      const p = plan(neuerZufall(n));
-      expect(p).toHaveLength(RUNDEN);
-      for (let g = 0; g < 3; g++) expect(new Set(p.slice(g * 3, g * 3 + 3).map((x) => x.merkmal)).size).toBe(3);
-      for (let i = 1; i < p.length; i++) expect(p[i].stufe).toBeGreaterThanOrEqual(p[i - 1].stufe);
-      expect(p[0].stufe).toBe(0);
-      expect(p[9].stufe).toBe(2);
+  it('schneller schwerer: ab Runde 3 mindestens 12 Formen, Zeit 3 s sinkt bis 1,6 s, feinste Stufe ab Runde 7', () => {
+    expect(rasterFuer(2)[0] * rasterFuer(2)[1]).toBeGreaterThanOrEqual(12);
+    expect(rasterFuer(100)).toEqual(RASTER[RASTER.length - 1]);
+    expect(zeitFuer(0)).toBe(3);
+    expect(zeitFuer(5)).toBeLessThan(zeitFuer(0));
+    expect(zeitFuer(100)).toBe(ZEIT_MIN);
+    expect(stufeFuer(0)).toBe(0);
+    expect(stufeFuer(5)).toBe(1);
+    expect(stufeFuer(6)).toBe(2);
+    expect(stufeFuer(100)).toBe(2);
+  });
+
+  it('Merkmale wechseln sich ab: in jeder Dreiergruppe alle drei', () => {
+    const z = neuerZustand(neuerZufall(8));
+    const m: string[] = [];
+    for (let r = 0; r < 9; r++) {
+      m.push(z.merkmal);
+      bisSuchen(z);
+      s(z, z.anders);
+      warten(z, 1.2);
     }
+    for (let g = 0; g < 3; g++) expect(new Set(m.slice(g * 3, g * 3 + 3)).size).toBe(3);
   });
 
   it('Abweichung unterscheidet sich genau im Merkmal der Runde', () => {
@@ -65,7 +79,7 @@ describe('Das Andere: Regeln', () => {
   it('jede Runde mehr (oder gleich viele) Formen, alle im Feld, keine Überlappung', () => {
     for (let i = 1; i < RASTER.length; i++) expect(RASTER[i][0] * RASTER[i][1]).toBeGreaterThanOrEqual(RASTER[i - 1][0] * RASTER[i - 1][1]);
     const z = neuerZustand(neuerZufall(4));
-    for (let r = 0; r < RUNDEN; r++) {
+    for (let r = 0; r < 10; r++) {
       for (const o of z.orte) {
         expect(o.x - GROESSE).toBeGreaterThanOrEqual(FELD.x - 4);
         expect(o.x + GROESSE).toBeLessThanOrEqual(FELD.x + FELD.b + 4);
@@ -82,11 +96,11 @@ describe('Das Andere: Regeln', () => {
   });
 
   it('richtig gewählt: Punkte nach Zeit, falsch: Fehlgriff kostet 1 und sperrt kurz', () => {
-    expect(punkteFuer(1, 0)).toBe(3);
-    expect(punkteFuer(2, 0)).toBe(2);
-    expect(punkteFuer(4, 0)).toBe(1);
-    expect(punkteFuer(1, 1)).toBe(2);
-    expect(punkteFuer(4, 3)).toBe(1);
+    expect(punkteFuer(0.3, 0)).toBe(3);
+    expect(punkteFuer(0.6, 0)).toBe(2);
+    expect(punkteFuer(0.9, 0)).toBe(1);
+    expect(punkteFuer(0.3, 1)).toBe(2);
+    expect(punkteFuer(0.9, 3)).toBe(1);
     const z = neuerZustand(zufall);
     bisSuchen(z);
     const falsch = (z.anders + 1) % z.orte.length;
@@ -100,7 +114,7 @@ describe('Das Andere: Regeln', () => {
   it('Zeit abgelaufen: verpasst, 0 Punkte, nächste Runde', () => {
     const z = neuerZustand(zufall);
     bisSuchen(z);
-    const ev = warten(z, ZEIT + 1.5);
+    const ev = warten(z, z.zeit + 1.5);
     expect(ev.some((e) => e.art === 'verpasst')).toBe(true);
     expect(ev.some((e) => e.art === 'neu')).toBe(true);
     expect(z.ergebnisse).toEqual([{ punkte: 0, zeit: null }]);
@@ -120,31 +134,25 @@ describe('Das Andere: Regeln', () => {
     expect(z.rahmen).toBe(z.spalten);
   });
 
-  it('10 Runden, Ende mit Punkten, danach passiert nichts mehr; Dauer 10–60 s', () => {
+  it('endlos: Runde folgt auf Runde, auch nach Fehlern', () => {
     const z = neuerZustand(zufall);
-    const alle: Ereignis[] = [];
-    for (let r = 0; r < RUNDEN; r++) {
+    for (let r = 0; r < 15; r++) {
       bisSuchen(z);
-      alle.push(...warten(z, 0.5), ...s(z, z.anders), ...warten(z, 1.2));
+      if (r % 4 === 0) warten(z, z.zeit + 1.2);
+      else {
+        s(z, z.anders);
+        warten(z, 1.2);
+      }
     }
-    expect(alle.filter((e) => e.art === 'ende')).toEqual([{ art: 'ende', punkte: 30 }]);
-    expect(s(z, 0)).toEqual([]);
-    // längste Runde: immer verpasst
-    const y = neuerZustand(neuerZufall(2));
-    let t = 0;
-    while (y.phase !== 'ende' && t < 100) {
-      schritt(y, DT, { x: 0, y: 0 }, null, zufall);
-      t += DT;
-    }
-    expect(t).toBeLessThan(60);
-    expect(t).toBeGreaterThan(10);
+    expect(z.runde).toBe(15);
+    expect(z.ergebnisse).toHaveLength(15);
   });
 });
 
 describe('Das Andere: Sterne', () => {
-  it('Schwellen 12 / 20 / 26', () => {
-    expect(STERNE).toEqual([12, 20, 26]);
-    expect(sterneFuer(30, STERNE)).toBe(3);
-    expect(sterneFuer(10, STERNE)).toBe(0);
+  it('Schwellen steigen', () => {
+    expect(STERNE[1]).toBeGreaterThan(STERNE[0]);
+    expect(STERNE[2]).toBeGreaterThan(STERNE[1]);
+    expect(sterneFuer(STERNE[2], STERNE)).toBe(3);
   });
 });

@@ -5,9 +5,9 @@ import { neuerZufall } from '../../kern/zufall';
 import {
   type Ereignis,
   MUENZEN,
-  neueStrecke,
+  TEMPO_MAX,
+  tempoBei,
   neuerZustand,
-  REIHEN,
   type Reihe,
   schritt,
   type Spur,
@@ -19,36 +19,42 @@ import {
   type Zustand,
 } from './logik';
 
+const zf = neuerZufall(5);
+
 /** Zustand mit genau einer Reihe kurz vor dem Wagen */
 function mitReihe(belegt: [boolean, boolean, boolean], muenze: Spur | null = null, abstand = 200): Zustand {
   const z = neuerZustand(neuerZufall(1));
   const r: Reihe = { x: wagenWelt(z) + WAGEN_B / 2 + abstand, belegt, muenze, muenzeGeholt: false, ergebnis: null };
   z.reihen = [r];
+  z.naechstesX = 1e9; // keine weiteren Reihen erzeugen
   return z;
 }
 function fahren(z: Zustand, sek: number, eingaben: Record<number, { r?: number; ziel?: Spur }> = {}): Ereignis[] {
   const ev: Ereignis[] = [];
-  for (let i = 0; i < Math.round(sek / DT); i++) ev.push(...schritt(z, DT, eingaben[i]?.r ?? 0, eingaben[i]?.ziel ?? null));
+  for (let i = 0; i < Math.round(sek / DT); i++) ev.push(...schritt(z, DT, eingaben[i]?.r ?? 0, eingaben[i]?.ziel ?? null, zf));
   return ev;
 }
 
 describe('Spurwechsel: Regeln', () => {
-  it('Strecke: 24 Reihen, nie alle Spuren belegt, genau 6 Münzen in freien Spuren, etwa 30 s', () => {
-    for (let n = 1; n < 60; n++) {
-      const { reihen, laenge } = neueStrecke(neuerZufall(n));
-      expect(reihen).toHaveLength(REIHEN);
-      for (const r of reihen) {
+  it('Strecke: endlos erzeugt, nie alle Spuren belegt, Münzen nur in der einzigen freien Spur, höchstens 6', () => {
+    for (let n = 1; n < 30; n++) {
+      const z = neuerZustand(neuerZufall(n));
+      for (let i = 0; i < 60 * 80; i++) schritt(z, DT, 0, null, zf);
+      expect(z.erzeugt).toBeGreaterThan(60);
+      expect(z.gelegt).toBeLessThanOrEqual(MUENZEN);
+      expect(z.gelegt).toBeGreaterThanOrEqual(4);
+      for (const r of z.reihen) {
         const belegt = r.belegt.filter(Boolean).length;
         expect(belegt).toBeGreaterThanOrEqual(1);
         expect(belegt).toBeLessThanOrEqual(2);
-        if (r.muenze !== null) expect(r.belegt[r.muenze]).toBe(false);
+        if (r.muenze !== null) {
+          expect(belegt).toBe(2);
+          expect(r.belegt[r.muenze]).toBe(false);
+        }
       }
-      expect(reihen.slice(0, 3).every((r) => r.belegt.filter(Boolean).length === 1)).toBe(true);
-      expect(reihen.filter((r) => r.muenze !== null)).toHaveLength(MUENZEN);
-      for (let i = 1; i < reihen.length; i++) expect(reihen[i].x - reihen[i - 1].x).toBeGreaterThan(240);
-      expect(laenge / 340).toBeGreaterThan(22);
-      expect(laenge / 340).toBeLessThan(40);
+      for (let i = 1; i < z.reihen.length; i++) expect(z.reihen[i].x - z.reihen[i - 1].x).toBeGreaterThan(150);
     }
+    expect(tempoBei(1e7)).toBe(TEMPO_MAX);
   });
 
   it('Hoch/Runter wechselt die Spur, am Rand geht es nicht weiter', () => {
@@ -99,26 +105,19 @@ describe('Spurwechsel: Regeln', () => {
     expect(z.unfaelle).toBe(1);
   });
 
-  it('Runde endet im Ziel nach etwa 30 s, danach passiert nichts mehr', () => {
+  it('endlos: ohne Lenken kommen Unfälle, die Fahrt geht weiter', () => {
     const z = neuerZustand(neuerZufall(9));
     const ev: Ereignis[] = [];
-    let t = 0;
-    while (z.phase !== 'ziel' && t < 80) {
-      ev.push(...schritt(z, DT, 0, null));
-      t += DT;
-    }
-    expect(ev.filter((e) => e.art === 'ziel')).toEqual([{ art: 'ziel', punkte: z.punkte }]);
-    expect(t).toBeGreaterThan(24);
-    expect(t).toBeLessThan(40);
-    expect(z.reihen.every((r) => r.ergebnis !== null)).toBe(true);
-    expect(schritt(z, DT, 1, 0)).toEqual([]);
+    for (let i = 0; i < 60 * 30; i++) ev.push(...schritt(z, DT, 0, null, zf));
+    expect(ev.filter((e) => e.art === 'unfall').length).toBeGreaterThan(3);
+    expect(ev.filter((e) => e.art === 'frei').length).toBeGreaterThan(3);
   });
 });
 
 describe('Spurwechsel: Sterne', () => {
-  it('Schwellen 12 / 21 / 27, höchstens 30', () => {
-    expect(STERNE).toEqual([12, 21, 27]);
-    expect(sterneFuer(REIHEN, STERNE)).toBe(2);
-    expect(sterneFuer(REIHEN + MUENZEN, STERNE)).toBe(3);
+  it('Schwellen steigen', () => {
+    expect(STERNE[1]).toBeGreaterThan(STERNE[0]);
+    expect(STERNE[2]).toBeGreaterThan(STERNE[1]);
+    expect(sterneFuer(STERNE[2], STERNE)).toBe(3);
   });
 });

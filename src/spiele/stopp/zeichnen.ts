@@ -54,7 +54,6 @@ function groesse(z: Zustand, i: number): number {
     const t = klemmen((z.phaseZeit - 0.25 - i * 0.07) / (ABRAEUMEN - 0.4), 0, 1);
     return 1 - easing.rein(t);
   }
-  if (z.phase === 'fertig') return 0;
   return 1;
 }
 

@@ -1,11 +1,12 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { formAn, neuerZustand, RUNDEN, schritt, STERNE } from './logik';
+import { formAn, neuerZustand, schritt, STERNE, stufeFuer } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const anders: MiniSpiel = {
   id: 'anders',
   titel: 'Das Andere',
   regel: 'Finde schnell die eine Form, die anders ist.',
+  leben: 3,
   eingaben: ['richtung', 'zeiger'],
   steuerung: 'Klick · Pfeile/WASD + Leertaste',
   zuschauer: { x: 24, y: 344 },
@@ -17,7 +18,10 @@ export const anders: MiniSpiel = {
     const fx = k.effekte;
     /** Rahmen nur zeigen, wenn mit Tasten gespielt wird */
     let tastatur = true;
-    let demoReaktion = k.zufall.bereich(0.6, 1.4);
+    /** Demo-Spieler: Suchzeit wie ein Mensch, länger bei vielen Formen und feinem Unterschied */
+    const demoZeit = () =>
+      0.35 + z.orte.length * 0.018 + stufeFuer(z.runde) * 0.12 + k.zufall.bereich(-0.15, 0.3) + (k.zufall.chance(0.06) ? 0.8 : 0);
+    let demoReaktion = demoZeit();
     return {
       schritt(dt, e) {
         let wahl: number | null = null;
@@ -48,26 +52,19 @@ export const anders: MiniSpiel = {
               }
               fx.wackler(1);
               k.ton.spielen(x.punkte >= 3 ? 'perfekt' : 'treffer');
-              demoReaktion = k.zufall.bereich(0.6, 1.4);
               break;
             case 'falsch':
-              k.zuschauer?.aergern();
               a.wackeln.set(x.i, 1);
               fx.popup(o!.x, o!.y - 36, 'minus', 'gefahr');
-              k.ton.spielen('fehler', 1.3);
+              k.leben.verlieren(o!.x, o!.y);
               break;
             case 'verpasst':
-              k.zuschauer?.aergern();
               fx.welle(o!.x, o!.y, 'gefahr', 60, 0.4);
-              fx.wackler(2);
-              k.ton.spielen('fehler');
+              k.leben.verlieren(o!.x, o!.y);
               break;
             case 'neu':
+              demoReaktion = demoZeit();
               k.ton.spielen('klick');
-              break;
-            case 'ende':
-              if (z.ergebnisse.every((r) => r.punkte >= 3)) fx.konfetti(320, 180, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
               break;
           }
         }
@@ -93,7 +90,6 @@ export const anders: MiniSpiel = {
       info() {
         return {
           runde: z.runde,
-          runden: RUNDEN,
           phase: z.phase,
           anders: z.anders,
           rahmen: z.rahmen,

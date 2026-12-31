@@ -1,18 +1,20 @@
 import { expect, type Page, test } from '@playwright/test';
-import { bis, info, oeffnen, schritte } from '../../pruefung/browser';
+import { oeffnen, schritte } from '../../pruefung/browser';
+import { demoPruefen, endePruefenUndNochmal, fehlerSammeln, lesen, nichtsTunBisEnde } from './endlos';
 import { bisEsWirkt, echtzeitStart } from './hilfen';
 
-function fehlerSammeln(page: Page): string[] {
-  const f: string[] = [];
-  page.on('pageerror', (e) => f.push(e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') f.push(m.text());
-  });
-  return f;
-}
+type S = { durchgang: number; gestoppt: number; treffer: number; abstand: number | null };
 
-type Info = { phase: string; punkte: number; rundenDauer: number; sterne: number; fortschritt: [number, number] };
-const lesen = async (page: Page) => (await info(page)) as unknown as Info;
+/** spielt gut: drückt, wenn der nächste Block nahe der Zonenmitte steht */
+async function gutSpielen(page: Page, druecken: () => Promise<void>, schritteMax: number): Promise<void> {
+  for (let n = 0; n < schritteMax; n++) {
+    const s = (await lesen<S>(page)).spiel;
+    if (s?.abstand != null && Math.abs(s.abstand) < 6) {
+      await druecken();
+      await schritte(page, 10);
+    } else await schritte(page, 1);
+  }
+}
 
 test('Stopp! läuft in Echtzeit: Leertaste startet, Enter hält einen Block an', async ({ page }) => {
   const fehler = fehlerSammeln(page);
@@ -21,70 +23,54 @@ test('Stopp! läuft in Echtzeit: Leertaste startet, Enter hält einen Block an',
   await echtzeitStart(page);
   await bisEsWirkt(
     () => page.keyboard.press('Enter'),
-    async () => (await lesen(page)).fortschritt[0] >= 1,
+    async () => ((await lesen<S>(page)).spiel?.gestoppt ?? 0) >= 1,
   );
   expect(fehler).toEqual([]);
 });
 
-test('Stopp! nur mit der Tastatur bis zum Ende, Speicherstand wird geschrieben', async ({ page }) => {
+test('Stopp! nur mit der Tastatur: gut spielen ohne Lebensverlust, dann endlos bis die Leben weg sind', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=stopp&standbild&seed=4');
   await page.evaluate(() => localStorage.clear());
   await schritte(page, 20);
   await page.keyboard.press('Enter');
   await schritte(page, 50);
-  expect((await lesen(page)).phase).toBe('spiel');
-  let n = 0;
-  while ((await lesen(page)).phase === 'spiel' && n < 300) {
-    await page.keyboard.press('Space');
-    await schritte(page, 25);
-    n++;
-  }
-  const i = await lesen(page);
-  expect(i.phase).toBe('ende');
-  expect(i.rundenDauer).toBeGreaterThan(10);
-  expect(i.rundenDauer).toBeLessThan(60);
-  const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
-  expect(gespeichert.spiele.stopp.runden).toBe(1);
-  expect(gespeichert.xp).toBe(5 + 5 * i.sterne);
-  // Ende-Tafel mit der Tastatur: „Nochmal“
-  await schritte(page, 60);
-  await page.keyboard.press('Enter');
-  await schritte(page, 50);
-  expect((await lesen(page)).phase).toBe('spiel');
+  await gutSpielen(page, () => page.keyboard.press('Space'), 900);
+  const mitte = await lesen<S>(page);
+  expect(mitte.phase).toBe('spiel');
+  expect(mitte.spiel!.durchgang).toBeGreaterThanOrEqual(3);
+  expect(mitte.spiel!.treffer).toBe(mitte.spiel!.gestoppt);
+  expect(mitte.leben.anzahl).toBe(3);
+  await nichtsTunBisEnde(page);
+  expect((await lesen(page)).punkte).toBe(mitte.punkte);
+  await endePruefenUndNochmal(page, 'stopp', false);
   expect(fehler).toEqual([]);
 });
 
-test('Stopp! nur mit der Maus: Start, Stopps, Ende, „Nochmal“', async ({ page }) => {
+test('Stopp! nur mit der Maus: Klick hält an, Fehlklick kostet ein Leben, Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=stopp&standbild&seed=5&leer');
   await schritte(page, 20);
   await page.mouse.click(320, 180);
   await schritte(page, 50);
-  expect((await lesen(page)).phase).toBe('spiel');
-  let n = 0;
-  while ((await lesen(page)).phase === 'spiel' && n < 300) {
-    await page.mouse.click(320, 180);
-    await schritte(page, 25);
-    n++;
+  await gutSpielen(page, () => page.mouse.click(320, 180), 500);
+  expect((await lesen(page)).leben.anzahl).toBe(3);
+  // jetzt absichtlich daneben: Klick, sobald der Block weit weg von der Zone ist
+  for (let n = 0; n < 400 && (await lesen(page)).leben.anzahl === 3; n++) {
+    const s = (await lesen<S>(page)).spiel;
+    if (s?.abstand != null && Math.abs(s.abstand) > 60) await page.mouse.click(320, 180);
+    await schritte(page, 2);
   }
-  expect((await lesen(page)).phase).toBe('ende');
-  await schritte(page, 60);
-  await page.mouse.click(240, 290);
-  await schritte(page, 50);
-  const i = await lesen(page);
-  expect(i.phase).toBe('spiel');
-  expect(i.fortschritt[0]).toBe(0);
+  expect((await lesen(page)).leben.anzahl).toBe(2);
+  await nichtsTunBisEnde(page);
+  await endePruefenUndNochmal(page, 'stopp', true);
   expect(fehler).toEqual([]);
 });
 
-test('Stopp!: Demo-Spieler beendet eine Runde mit Sternen', async ({ page }) => {
+test('Stopp!: Demo-Spieler spielt mindestens 45 s und holt mindestens 2 Sterne', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=stopp&standbild&seed=1&leer&auto=demo');
-  await schritte(page, 20);
-  await page.keyboard.press('Space');
-  expect(await bis(page, (i) => i?.phase === 'ende', 6000, 30)).toBe(true);
-  expect((await lesen(page)).sterne).toBeGreaterThanOrEqual(2);
+  await demoPruefen(page);
   expect(fehler).toEqual([]);
 });

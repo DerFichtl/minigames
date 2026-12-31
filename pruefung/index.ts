@@ -71,7 +71,7 @@ const ansichten: Ansicht[] = [
       query: `?spiel=${s.id}&auto=demo`,
       vorbereiten: async (p) => {
         await spielStarten(p);
-        await bis(p, (i) => i?.phase === 'ende', 6000, 30);
+        await bis(p, (i) => i?.phase === 'ende', 60 * 200, 30); // endlose Spiele: bis 200 s
         await schritte(p, 120);
       },
     },

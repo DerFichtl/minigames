@@ -3,7 +3,7 @@ import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { dreieck, kasten } from '../../kern/formen';
 import { FigurBewegung, SCHUTZ_DECKKRAFT, zeichneFigur } from '../../kern/figur';
 import { PALETTE } from '../../kern/palette';
-import { BODEN_Y, LAEUFER, LAEUFER_X, MUENZ_HOEHE, ZIEL_ABSTAND, type Zustand } from './logik';
+import { BODEN_Y, LAEUFER, LAEUFER_X, MUENZ_HOEHE, type Zustand } from './logik';
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -74,16 +74,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     kasten(g, sx, BODEN_Y + 16, 20, 4, 2);
   }
 
-  // Ziel: Fahne
-  const zx = z.laenge - ZIEL_ABSTAND / 2 - s;
-  if (zx < 700) {
-    g.fillStyle = PALETTE.hell;
-    kasten(g, zx - 2, BODEN_Y - 100, 4, 100, 2);
-    fx.leuchten(g, zx + 20, BODEN_Y - 84, 50, 'gut', 0.5);
-    g.fillStyle = PALETTE.gut;
-    kasten(g, zx + 2, BODEN_Y - 100, 40, 30, 4);
-  }
-
   // Blöcke
   for (const h of z.hindernisse) {
     if (h.h === 0) continue;
@@ -94,10 +84,10 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     kasten(g, hx, BODEN_Y - h.h, h.b, h.h, 4);
   }
 
-  // Münzen hoch über den Hindernissen
-  for (const h of z.hindernisse) {
-    if (h.muenze !== 'da') continue;
-    const mx = h.x + h.b / 2 - s;
+  // Münzen auf Bodenhöhe zwischen den Hindernissen
+  for (const mu of z.muenzen) {
+    if (mu.geholt) continue;
+    const mx = mu.x - s;
     if (mx > -30 && mx < 670) spielMuenze(g, mx, BODEN_Y - MUENZ_HOEHE, z.zeit, fx.an);
   }
 
@@ -131,14 +121,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     g.restore();
   }
 
-  const anteil = klemmen(z.strecke / (z.laenge - ZIEL_ABSTAND / 2 - LAEUFER_X), 0, 1);
-  // Strecke oben in der Mitte
-  g.fillStyle = PALETTE.linie;
-  kasten(g, 200, 26, 240, 8, 4);
-  g.fillStyle = PALETTE.spieler;
-  kasten(g, 200, 26, Math.max(8, 240 * anteil), 8, 4);
-  g.fillStyle = PALETTE.gut;
-  kasten(g, 446, 22, 16, 16, 4);
 }
 
 /** Symbol für Titel-Tafel und Map: Läufer im Sprung über einen Block (etwa 80 × 80) */

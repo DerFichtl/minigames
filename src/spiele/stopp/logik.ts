@@ -1,13 +1,12 @@
 /**
  * Stopp! – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Drei Blöcke fahren in ihren Schienen auf und ab, jeder in eigenem Tempo. Aktion hält den nächsten
- * (von links) an. Steht er in der grünen Zone, gibt es Punkte. 5 Durchgänge, jeder schneller.
+ * (von links) an. Steht er in der grünen Zone, gibt es Punkte. Endlos: Durchgang um Durchgang, jeder schneller
+ * (bis zu einer Obergrenze). Ein verfehlter Block kostet ein Leben (die Hülle zählt die Leben und beendet die Runde).
  */
 import type { Zufall } from '../../kern/zufall';
 
-export const DURCHGAENGE = 5;
 export const SPALTEN = [220, 320, 420] as const;
-export const BLOECKE = DURCHGAENGE * SPALTEN.length;
 export const BLOCK = 40;
 /** Bahn: Mitte des Blocks fährt zwischen OBEN und UNTEN */
 export const OBEN = 80;
@@ -19,12 +18,16 @@ export const ZONE_H = 70;
 export const TREFFER = ZONE_H / 2 - BLOCK / 2 + 5;
 /** perfekt: höchstens so weit von der Zonenmitte */
 export const PERFEKT = 5;
-/** Tempo je Spalte im ersten Durchgang (px/s); jeder Durchgang ×TEMPO_FAKTOR */
+/** Tempo je Spalte im ersten Durchgang (px/s); jeder Durchgang +TEMPO_PLUS (Anteil), höchstens ×TEMPO_MAX */
 export const TEMPO = [130, 170, 215] as const;
-export const TEMPO_FAKTOR = 1.17;
-/** Zeit je Durchgang; was dann noch fährt, zählt als verfehlt (Runde bleibt unter 60 s) */
+export const TEMPO_PLUS = 0.08;
+export const TEMPO_MAX = 2.4;
+export const tempoFaktor = (durchgang: number) => Math.min(TEMPO_MAX, 1 + TEMPO_PLUS * durchgang);
+/** Zeit je Durchgang; was dann noch fährt, zählt als verfehlt (kostet zusammen ein Leben) */
 export const ZEIT_DURCHGANG = 7;
 export const ERSCHEINEN = 0.55;
+/** vor dem allerersten Durchgang etwas länger (Zeit zum Ankommen) */
+export const ANLAUF = 2;
 export const ABRAEUMEN = 0.8;
 /** nach einem Druck kurz gesperrt, damit ein Doppeldruck nicht zwei Blöcke anhält */
 export const SPERRE = 0.12;
@@ -38,7 +41,7 @@ export interface Block {
   ergebnis: Ergebnis | null;
 }
 
-export type Phase = 'erscheint' | 'faehrt' | 'abraeumen' | 'fertig';
+export type Phase = 'erscheint' | 'faehrt' | 'abraeumen';
 
 export interface Zustand {
   phase: Phase;
@@ -57,12 +60,11 @@ export type Ereignis =
   | { art: 'stopp'; spalte: number; x: number; y: number; ergebnis: Ergebnis; abstand: number }
   | { art: 'zeit'; spalten: number[] }
   | { art: 'durchgang'; nr: number; alleGetroffen: boolean }
-  | { art: 'neu'; nr: number }
-  | { art: 'ende'; punkte: number };
+  | { art: 'neu'; nr: number };
 
 /** Startlagen für einen Durchgang (zufällig, aber nie schon in der Zone) */
 function bloeckeFuer(durchgang: number, zufall: Pick<Zufall, 'bereich' | 'chance'>): Block[] {
-  const f = Math.pow(TEMPO_FAKTOR, durchgang);
+  const f = tempoFaktor(durchgang);
   return SPALTEN.map((_, i) => {
     const oben = zufall.chance(0.5);
     return {
@@ -119,13 +121,12 @@ function durchgangFertig(z: Zustand, ev: Ereignis[]): void {
 /** Ein fester Schritt. `aktion` = in diesem Schritt gedrückt. Gibt die Ereignisse zurück (für Effekte und Ton). */
 export function schritt(z: Zustand, dt: number, aktion: boolean, zufall: Pick<Zufall, 'bereich' | 'chance'>): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.phaseZeit += dt;
   z.sperre = Math.max(0, z.sperre - dt);
 
   switch (z.phase) {
     case 'erscheint':
-      if (z.phaseZeit >= ERSCHEINEN) wechsel(z, 'faehrt');
+      if (z.phaseZeit >= (z.durchgang === 0 ? ANLAUF : ERSCHEINEN)) wechsel(z, 'faehrt');
       break;
     case 'faehrt': {
       // fahren (Pendeln zwischen OBEN und UNTEN)
@@ -176,14 +177,9 @@ export function schritt(z: Zustand, dt: number, aktion: boolean, zufall: Pick<Zu
     case 'abraeumen':
       if (z.phaseZeit >= ABRAEUMEN) {
         z.durchgang++;
-        if (z.durchgang >= DURCHGAENGE) {
-          wechsel(z, 'fertig');
-          ev.push({ art: 'ende', punkte: z.punkte });
-        } else {
-          z.bloecke = bloeckeFuer(z.durchgang, zufall);
-          wechsel(z, 'erscheint');
-          ev.push({ art: 'neu', nr: z.durchgang });
-        }
+        z.bloecke = bloeckeFuer(z.durchgang, zufall);
+        wechsel(z, 'erscheint');
+        ev.push({ art: 'neu', nr: z.durchgang });
       }
       break;
   }
@@ -202,7 +198,7 @@ export function vorhersage(z: Zustand, dt: number): { abstand: number; schrittwe
 }
 
 /**
- * Sterne-Schwellen: 1 Punkt je Treffer, +1 bei „perfekt“, höchstens 30.
- * 8 = gut die Hälfte getroffen, 15 = alle getroffen, 21 = alle getroffen und 6 davon perfekt.
+ * Sterne-Schwellen (endlos, T-104): 1 Stern leicht, 3 Sterne für einen guten Spieler nach etwa 60–90 s.
+ * Treffer +1, perfekt +2. Demo-Spieler (±35 ms): ~40 nach 30 s, ~90 nach 60 s.
  */
-export const STERNE: [number, number, number] = [8, 15, 21];
+export const STERNE: [number, number, number] = [15, 50, 100];

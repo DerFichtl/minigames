@@ -1,20 +1,21 @@
 /**
  * Springen – reine Spielregeln, ohne Zeichnen (testbar mit Vitest). Altes game13 (Steine) + game14 (Löcher).
- * Der Läufer rennt eine feste Strecke. Von rechts kommen Blöcke und Löcher im Boden.
- * Aktion = Sprung; kurz tippen = kleiner Sprung, halten = großer Bogen. Jedes sauber überwundene Hindernis = 1 Punkt.
- * Keine Leben: Ein Treffer oder ein Sturz kostet nur diesen Punkt (und kurz die Kontrolle), die Runde läuft immer bis ins Ziel.
- * Über 6 Hindernissen schwebt hoch oben eine Münze: nur ein großer Sprung holt sie (Währung, keine Punkte).
+ * Der Läufer rennt endlos; die Strecke wird nach und nach zufällig (mit Startwert) erzeugt und wird schneller.
+ * Von rechts kommen Blöcke und Löcher im Boden. Aktion = Sprung; kurz tippen = kleiner Sprung, halten = großer Bogen.
+ * Jedes sauber überwundene Hindernis = 1 Punkt. Treffer oder Sturz kosten ein Leben (zählt die Hülle).
+ * Münzen liegen auf Bodenhöhe zwischen den Hindernissen, dort, wo man sowieso läuft (Währung, keine Punkte).
  */
 import type { Zufall } from '../../kern/zufall';
 
-export const HINDERNISSE = 24;
 export const LAEUFER_X = 140;
 export const LAEUFER = 30;
 /** Fußbreite für Löcher: so viel muss über dem Loch stehen, damit er fällt */
 export const FUSS = 12;
 export const BODEN_Y = 300;
+/** Tempo steigt mit der Strecke, höchstens TEMPO_MAX */
 export const TEMPO_START = 250;
-export const TEMPO_ENDE = 340;
+export const TEMPO_PLUS = 0.005;
+export const TEMPO_MAX = 430;
 export const SCHWERKRAFT = 2000;
 export const SPRUNG = 660;
 /** Loslassen beim Aufsteigen kappt die Geschwindigkeit: kleiner Sprung */
@@ -23,20 +24,26 @@ export const KAPPEN = 260;
 export const PUFFER = 0.12;
 /** kurz nach dem Verlassen der Kante darf man noch springen */
 export const KANTE = 0.08;
-export const SCHUTZ = 1.2;
+/** nach einem Fehler kurz geschützt (wie die Schonzeit der Hülle) */
+export const SCHUTZ = 1.0;
 export const START = 520;
-export const ZIEL_ABSTAND = 520;
+/** Lücken zwischen Hindernissen werden mit der Strecke knapper, bis auf LUECKE_MIN (Anteil) */
+export const LUECKE_MINUS = 0.000006;
+export const LUECKE_MIN = 0.75;
+/** so weit voraus wird die Strecke erzeugt */
+export const VORAUS = 900;
 
-/** Münzen je Runde, Höhe ihrer Mitte über dem Boden (nur ein großer Sprung reicht hin) */
+/** Münzen: Höhe der Mitte über dem Boden (Läufer am Boden holt sie), jede MUENZ_TAKT-te Lücke, höchstens MUENZEN je Runde */
 export const MUENZEN = 6;
-export const MUENZ_HOEHE = 108;
+export const MUENZ_HOEHE = 18;
 export const MUENZ_R = 12;
+export const MUENZ_TAKT = 4;
 
 export type Art = 'klein' | 'hoch' | 'lang' | 'loch' | 'grossesLoch';
 export const MASSE: Record<Art, { b: number; h: number }> = {
   klein: { b: 30, h: 30 },
   hoch: { b: 30, h: 60 },
-  lang: { b: 80, h: 30 },
+  lang: { b: 60, h: 30 },
   loch: { b: 70, h: 0 },
   grossesLoch: { b: 120, h: 0 },
 };
@@ -48,17 +55,17 @@ export interface Hindernis {
   b: number;
   h: number;
   ergebnis: 'frei' | 'getroffen' | null;
-  /** Münze über der Mitte: 'da', 'geholt' oder keine */
-  muenze: 'da' | 'geholt' | null;
 }
 
-export type Phase = 'laeuft' | 'ziel';
+export interface Muenze {
+  /** Mitte auf der Strecke */
+  x: number;
+  geholt: boolean;
+}
 
 export interface Zustand {
-  phase: Phase;
   /** zurückgelegte Strecke (px), linke Bildkante = strecke */
   strecke: number;
-  laenge: number;
   /** Höhe der Füße über dem Boden (px, 0 = am Boden, negativ = im Loch) */
   y: number;
   vy: number;
@@ -69,6 +76,11 @@ export interface Zustand {
   /** gestürzt: fällt ins Loch, bis zum Wiedereinsetzen */
   sturz: number;
   hindernisse: Hindernis[];
+  muenzen: Muenze[];
+  /** Erzeuger: linke Kante des nächsten Hindernisses, Anzahl erzeugt, Münzen gelegt */
+  naechstesX: number;
+  erzeugt: number;
+  gelegt: number;
   frei: number;
   fehl: number;
   punkte: number;
@@ -82,39 +94,39 @@ export type Ereignis =
   | { art: 'treffer'; h: Hindernis }
   | { art: 'sturz'; h: Hindernis }
   | { art: 'zurueck' }
-  | { art: 'muenze'; x: number; hoehe: number }
-  | { art: 'ziel'; punkte: number };
+  | { art: 'muenze'; x: number; hoehe: number };
 
-export function tempoBei(strecke: number, laenge: number): number {
-  const t = Math.max(0, Math.min(1, strecke / laenge));
-  return TEMPO_START + (TEMPO_ENDE - TEMPO_START) * t;
+type Quelle = Pick<Zufall, 'bereich' | 'wahl'>;
+
+export function tempoBei(strecke: number): number {
+  return Math.min(TEMPO_MAX, TEMPO_START + TEMPO_PLUS * strecke);
 }
 
-/** Strecke: 24 Hindernisse, Abstand genug für Landung + Anlauf, je Art etwa gleich oft */
-export function neueStrecke(zufall: Pick<Zufall, 'bereich' | 'wahl'>): { hindernisse: Hindernis[]; laenge: number } {
-  const arten: Art[] = ['klein', 'hoch', 'lang', 'loch', 'grossesLoch'];
-  const liste: Hindernis[] = [];
-  let x = START;
-  const grob = 24 * 360 + START;
-  for (let i = 0; i < HINDERNISSE; i++) {
+const ARTEN: Art[] = ['klein', 'hoch', 'lang', 'loch', 'grossesLoch'];
+
+/** Strecke bis `bis` weiterbauen: Abstand genug für Landung und Anlauf, wird mit dem Tempo größer; Münze in jeder 4. Lücke */
+export function streckeErzeugen(z: Zustand, bis: number, zufall: Quelle): void {
+  while (z.naechstesX < bis) {
+    const i = z.erzeugt;
     // die ersten drei sind leicht
-    const art = i < 3 ? (['klein', 'loch', 'klein'] as Art[])[i] : zufall.wahl(arten);
+    const art = i < 3 ? (['klein', 'loch', 'klein'] as Art[])[i] : zufall.wahl(ARTEN);
     const m = MASSE[art];
-    liste.push({ art, x, b: m.b, h: m.h, ergebnis: null, muenze: null });
-    const v = tempoBei(x, grob);
-    x += m.b + v * zufall.bereich(0.85, 1.2);
+    const x = z.naechstesX;
+    z.hindernisse.push({ art, x, b: m.b, h: m.h, ergebnis: null });
+    // Lücke in Sekunden Laufzeit, wird mit der Strecke knapper (aber nie zu knapp zum Landen und neu Abspringen)
+    const luecke = tempoBei(x) * zufall.bereich(0.85, 1.2) * Math.max(LUECKE_MIN, 1 - x * LUECKE_MINUS);
+    if (i % MUENZ_TAKT === 2 && z.gelegt < MUENZEN) {
+      z.muenzen.push({ x: x + m.b + luecke / 2, geholt: false });
+      z.gelegt++;
+    }
+    z.naechstesX = x + m.b + luecke;
+    z.erzeugt++;
   }
-  // Münzen über 6 Hindernissen ab dem vierten, gleichmäßig verteilt (je eines aus 3er-Gruppen)
-  for (let i = 0; i < MUENZEN; i++) liste[Math.floor(3 + i * 3 + zufall.bereich(0, 2.99))].muenze = 'da';
-  return { hindernisse: liste, laenge: x + ZIEL_ABSTAND };
 }
 
-export function neuerZustand(zufall: Pick<Zufall, 'bereich' | 'wahl'>): Zustand {
-  const { hindernisse, laenge } = neueStrecke(zufall);
-  return {
-    phase: 'laeuft',
+export function neuerZustand(zufall: Quelle): Zustand {
+  const z: Zustand = {
     strecke: 0,
-    laenge,
     y: 0,
     vy: 0,
     amBoden: true,
@@ -122,12 +134,18 @@ export function neuerZustand(zufall: Pick<Zufall, 'bereich' | 'wahl'>): Zustand 
     puffer: 0,
     schutz: 0,
     sturz: 0,
-    hindernisse,
+    hindernisse: [],
+    muenzen: [],
+    naechstesX: START,
+    erzeugt: 0,
+    gelegt: 0,
     frei: 0,
     fehl: 0,
     punkte: 0,
     zeit: 0,
   };
+  streckeErzeugen(z, VORAUS, zufall);
+  return z;
 }
 
 /** Weltkoordinate der Läufermitte */
@@ -146,12 +164,11 @@ function lochUnter(z: Zustand): Hindernis | null {
 /**
  * Ein fester Schritt. `druck` = Aktion neu gedrückt, `gehalten` = Aktion wird gehalten.
  */
-export function schritt(z: Zustand, dt: number, druck: boolean, gehalten: boolean): Ereignis[] {
+export function schritt(z: Zustand, dt: number, druck: boolean, gehalten: boolean, zufall: Quelle): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'ziel') return ev;
   z.zeit += dt;
-  const v = tempoBei(z.strecke, z.laenge);
-  z.strecke += v * dt;
+  z.strecke += tempoBei(z.strecke) * dt;
+  streckeErzeugen(z, z.strecke + VORAUS, zufall);
   z.schutz = Math.max(0, z.schutz - dt);
   z.puffer = druck ? PUFFER : Math.max(0, z.puffer - dt);
 
@@ -226,12 +243,11 @@ export function schritt(z: Zustand, dt: number, druck: boolean, gehalten: boolea
   // Münzen: Rechteck des Läufers gegen den Kreis der Münze (grob als Quadrat)
   if (z.sturz <= 0) {
     const m = laeuferWelt(z);
-    for (const h of z.hindernisse) {
-      if (h.muenze !== 'da') continue;
-      const mx = h.x + h.b / 2;
-      if (Math.abs(mx - m) < LAEUFER / 2 + MUENZ_R && z.y + LAEUFER > MUENZ_HOEHE - MUENZ_R && z.y < MUENZ_HOEHE + MUENZ_R) {
-        h.muenze = 'geholt';
-        ev.push({ art: 'muenze', x: mx, hoehe: MUENZ_HOEHE });
+    for (const mu of z.muenzen) {
+      if (mu.geholt) continue;
+      if (Math.abs(mu.x - m) < LAEUFER / 2 + MUENZ_R && z.y + LAEUFER > MUENZ_HOEHE - MUENZ_R && z.y < MUENZ_HOEHE + MUENZ_R) {
+        mu.geholt = true;
+        ev.push({ art: 'muenze', x: mu.x, hoehe: MUENZ_HOEHE });
       }
     }
   }
@@ -247,15 +263,15 @@ export function schritt(z: Zustand, dt: number, druck: boolean, gehalten: boolea
     }
   }
 
-  if (laeuferWelt(z) >= z.laenge - ZIEL_ABSTAND / 2 && z.sturz <= 0) {
-    z.phase = 'ziel';
-    ev.push({ art: 'ziel', punkte: z.punkte });
-  }
+  // weit hinten Liegendes vergessen (Liste bleibt klein)
+  const hinten = z.strecke - 200;
+  if (z.hindernisse.length > 40) z.hindernisse = z.hindernisse.filter((h) => h.x + h.b > hinten || !h.ergebnis);
+  if (z.muenzen.length > 20) z.muenzen = z.muenzen.filter((m) => m.x > hinten);
   return ev;
 }
 
 /**
- * Sterne-Schwellen: 1 Punkt je sauber überwundenem Hindernis, höchstens 24.
- * 12 = die Hälfte, 19 = fünf Fehler, 23 = höchstens ein Fehler.
+ * Sterne-Schwellen (endlos, T-104): 1 Stern leicht, 3 Sterne für einen guten Spieler nach etwa 60–90 s.
+ * 1 Punkt je Hindernis, etwa 0,85 je Sekunde. Demo: ~23 nach 30 s, ~49 nach 60 s, ~77 nach 90 s.
  */
-export const STERNE: [number, number, number] = [12, 19, 23];
+export const STERNE: [number, number, number] = [12, 35, 65];

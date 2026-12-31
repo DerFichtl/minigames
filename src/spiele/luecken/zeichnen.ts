@@ -14,10 +14,12 @@ export interface Ansicht {
   auf: number[];
   geloest: number[];
   kopfFeder: Feder;
+  /** Balken leuchtet nach einem Fehler kurz rot (1 → 0) */
+  rot: number;
 }
 
 export function neueAnsicht(): Ansicht {
-  return { zeit: 0, auf: [], geloest: [], kopfFeder: new Feder(0, 300, 12) };
+  return { zeit: 0, auf: [], geloest: [], kopfFeder: new Feder(0, 300, 12), rot: 0 };
 }
 
 export function ansichtSchritt(a: Ansicht, dt: number): void {
@@ -25,6 +27,7 @@ export function ansichtSchritt(a: Ansicht, dt: number): void {
   a.auf = a.auf.map((t) => (t >= 0 ? t + dt : t));
   a.geloest = a.geloest.map((t) => (t >= 0 ? t + dt : t));
   a.kopfFeder.schritt(dt);
+  a.rot = Math.max(0, a.rot - dt * 2);
 }
 
 export function ansichtNeueBahn(a: Ansicht, n: number): void {
@@ -62,7 +65,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   // Straße mit Lücken
   const luecken = z.stellen
     .map((s, i) => ({ s, i }))
-    .filter(({ s }) => s.art === 'luecke' && s.zustand !== 'versteckt');
+    .filter(({ s }) => s.zustand !== 'versteckt');
   let x0 = START_X - 20;
   const stueck = (von: number, bis: number) => {
     const b = Math.min(bis, ende) - von;
@@ -89,11 +92,11 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
 
   // geschlossene Deckel liegen in der Straße, der Balken fährt darüber
   z.stellen.forEach((s, i) => {
-    if (s.art === 'luecke' && s.zustand === 'geloest' && (a.geloest[i] ?? 1) >= 0.2) deckel(g, s.x, 0, 'gut');
+    if (s.zustand === 'geloest' && (a.geloest[i] ?? 1) >= 0.2) deckel(g, s.x, 0, 'gut');
   });
 
   // Balken (vor offenen Deckeln und Hindernissen gezeichnet, die liegen darüber)
-  const kaputt = z.phase === 'kaputt';
+  const kaputt = a.rot > 0;
   const sauber = z.phase === 'fertig' && z.stellen.every((s) => s.zustand === 'geloest');
   const balkenFarbe: Farbe = kaputt ? 'gefahr' : sauber ? 'gut' : 'spieler';
   if (z.phase !== 'start' || z.phaseZeit > 0.3) {
@@ -115,38 +118,13 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     if (s.zustand === 'versteckt') return;
     const tAuf = a.auf[i] ?? 1;
     const tLos = a.geloest[i] ?? -1;
-    if (s.art === 'luecke') {
-      // Grube und Deckel
-      if (s.zustand === 'geloest') {
-        const t = easing.zurueck(klemmen(tLos / 0.2, 0, 1));
-        if (tLos < 0.2) deckel(g, s.x, -Math.PI * 0.62 * (1 - t), 'hell');
-      } else {
-        const auf = easing.raus(klemmen(tAuf / 0.15, 0, 1));
-        deckel(g, s.x, -Math.PI * 0.62 * auf, s.zustand === 'kaputt' ? 'gefahr' : 'hell');
-      }
+    // Grube und Deckel
+    if (s.zustand === 'geloest') {
+      const t = easing.zurueck(klemmen(tLos / 0.2, 0, 1));
+      if (tLos < 0.2) deckel(g, s.x, -Math.PI * 0.62 * (1 - t), 'hell');
     } else {
-      // Hindernis: fällt von oben auf die Bahn, beim Lösen fliegt es weg
-      if (s.zustand === 'geloest') {
-        const t = klemmen(tLos / 0.35, 0, 1);
-        if (t < 1) {
-          g.save();
-          g.translate(s.x + STELLE_B / 2 + 80 * t, STRASSE_OBEN - STELLE_B / 2 - 140 * t + 60 * t * t);
-          g.rotate(t * 2.5);
-          const k = 1 - easing.rein(t);
-          g.scale(k, k);
-          g.fillStyle = PALETTE.gefahr;
-          kasten(g, -STELLE_B / 2, -STELLE_B / 2, STELLE_B, STELLE_B, 4);
-          g.restore();
-        }
-      } else {
-        const t = easing.raus(klemmen(tAuf / 0.15, 0, 1));
-        const y = STRASSE_OBEN - STELLE_B - 90 * (1 - t);
-        fx.leuchten(g, s.x + STELLE_B / 2, y + STELLE_B / 2, 40, 'gefahr', 0.4);
-        g.fillStyle = PALETTE.gefahr;
-        kasten(g, s.x, y, STELLE_B, STELLE_B, 4);
-        g.fillStyle = PALETTE.nacht;
-        kasten(g, s.x + 10, y + 16, 20, 8, 4);
-      }
+      const auf = easing.raus(klemmen(tAuf / 0.15, 0, 1));
+      deckel(g, s.x, -Math.PI * 0.62 * auf, s.zustand === 'kaputt' ? 'gefahr' : 'hell');
     }
     // Rahmen um die Stelle, die die Aktion jetzt löst
     if (i === wahl) {
@@ -163,18 +141,18 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
 
 /** Symbol für Titel-Tafel und Map: Bahn mit Deckel und Hindernis, Balken davor (etwa 80 × 80) */
 export function symbol(g: Grafik): void {
-  // Bahn mit Lücke (Deckel offen) und Hindernis, Balken kommt von links
+  // Bahn mit zwei Lücken: eine schon zu (grün), eine offen mit Deckel; Balken kommt von links
   g.fillStyle = PALETTE.linie;
-  kasten(g, -46, 10, 42, 20, 4);
-  kasten(g, 16, 10, 30, 20, 4);
+  kasten(g, -46, 10, 30, 20, 4);
+  kasten(g, 24, 10, 22, 20, 4);
+  g.fillStyle = PALETTE.gut;
+  kasten(g, -16, 10, 20, 20, 4);
   g.fillStyle = PALETTE.spieler;
-  kasten(g, -46, 14, 30, 12, 4);
+  kasten(g, -46, 14, 44, 12, 4);
   g.save();
-  g.translate(-4, 10);
+  g.translate(4, 10);
   g.rotate(-Math.PI * 0.62);
   g.fillStyle = PALETTE.hell;
   kasten(g, 0, 0, 20, 20, 4);
   g.restore();
-  g.fillStyle = PALETTE.gefahr;
-  kasten(g, 20, -14, 22, 22, 4);
 }

@@ -4,15 +4,10 @@
  * Ist die Liste leer, kann die Datei weg.
  */
 export const NOCH_ALT = new Set<string>([
-  'stopp',
   'fangmich',
   'klickjagd',
-  'springen',
-  'spurwechsel',
   'ausweichen',
   'auffangen',
   'farbwort',
-  'luecken',
-  'anders',
   'schloss',
 ]);

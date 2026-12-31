@@ -2,7 +2,10 @@ import type { Grafik } from '../../kern/buehne';
 import { easing, klemmen, type Effekte } from '../../kern/effekte';
 import { dreieck, kasten, kreis, stern } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
-import { type Aussehen, ERSCHEINEN, FELD, GROESSE, NACHHER, RUNDEN, ZEIT, type Zustand } from './logik';
+import { type Aussehen, ERSCHEINEN, FELD, GROESSE, NACHHER, type Zustand } from './logik';
+
+/** so viele letzte Ergebnisse zeigt die Leiste oben rechts */
+const VERLAUF = 10;
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -89,7 +92,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte, tastatu
     let s = 1;
     if (z.phase === 'erscheint') s = easing.zurueck(klemmen((z.phaseZeit - (i % 7) * 0.02) / (ERSCHEINEN - 0.12), 0, 1));
     if ((gefunden || verpasst) && !anders) s = 1 - easing.rein(klemmen((z.phaseZeit - 0.1) / (NACHHER * 0.6), 0, 1));
-    if (z.phase === 'ende') s = 0;
     if (s <= 0.01) return;
     let x = o.x;
     const w = a.wackeln.get(i);
@@ -120,7 +122,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte, tastatu
   }
 
   // Zeit: Balken unter der Fläche
-  const rest = z.phase === 'suchen' ? Math.max(0, 1 - z.phaseZeit / ZEIT) : z.phase === 'erscheint' ? 1 : 0;
+  const rest = z.phase === 'suchen' ? Math.max(0, 1 - z.phaseZeit / z.zeit) : z.phase === 'erscheint' ? 1 : 0;
   g.fillStyle = PALETTE.linie;
   kasten(g, FELD.x, FELD.y + FELD.h + 32, FELD.b, 8, 4);
   if (rest > 0) {
@@ -128,12 +130,14 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte, tastatu
     kasten(g, FELD.x, FELD.y + FELD.h + 32, Math.max(8, FELD.b * rest), 8, 4);
   }
 
-  // Runden oben rechts: kleine Kreise, gefüllt je nach Ergebnis
-  for (let i = 0; i < RUNDEN; i++) {
-    const e = z.ergebnisse[i];
-    const f: keyof typeof PALETTE = !e ? (i === z.runde ? 'spieler' : 'linie') : e.punkte >= 3 ? 'gold' : e.punkte > 0 ? 'gut' : 'gefahr';
+  // die letzten 10 Runden oben rechts: kleine Kreise nach Ergebnis (gold/grün/rot), die laufende blau
+  const ab = Math.max(0, z.ergebnisse.length - (VERLAUF - 1));
+  for (let i = 0; i < VERLAUF; i++) {
+    const e = z.ergebnisse[ab + i];
+    const laufend = ab + i === z.ergebnisse.length;
+    const f: keyof typeof PALETTE = e ? (e.punkte >= 3 ? 'gold' : e.punkte > 0 ? 'gut' : 'gefahr') : laufend ? 'spieler' : 'linie';
     g.fillStyle = PALETTE[f];
-    kreis(g, 640 - 24 - 5 - (RUNDEN - 1 - i) * 16, 30, 5);
+    kreis(g, 640 - 24 - 5 - (VERLAUF - 1 - i) * 16, 30, 5);
   }
 }
 

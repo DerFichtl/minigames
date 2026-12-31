@@ -2,13 +2,13 @@ import type { MiniSpiel, Runde } from '../../kern/spiel';
 import {
   MUENZEN,
   neuerZustand,
-  REIHEN,
   schritt,
   SPERRE_B,
   type Spur,
   spurAn,
   SPUR_Y,
   STERNE,
+  tempoBei,
   WAGEN_B,
   WAGEN_X,
   wagenWelt,
@@ -31,6 +31,7 @@ export const spurwechsel: MiniSpiel = {
   id: 'spurwechsel',
   titel: 'Spurwechsel',
   regel: 'Wechsle die Spur, weich den Sperren aus und sammle Münzen.',
+  leben: 3,
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
   muenzen: MUENZEN,
@@ -40,12 +41,15 @@ export const spurwechsel: MiniSpiel = {
     const z = neuerZustand(k.zufall);
     const a = neueAnsicht();
     const fx = k.effekte;
-    let reaktion = k.zufall.bereich(140, 220);
+    /** Demo-Spieler: reagiert 0,3–0,55 s vor der Reihe, ab und zu zu spät (wie ein Mensch) */
+    // wird mit der Zeit müde (öfter zu spät), damit auch ein guter Demo-Lauf irgendwann endet
+    const demoReaktion = () => (k.zufall.chance(Math.min(0.4, 0.12 + z.strecke / 400000)) ? k.zufall.bereich(0.08, 0.2) : k.zufall.bereich(0.3, 0.55));
+    let reaktion = demoReaktion();
     return {
       schritt(dt, e) {
         // Tasten Hoch/Runter (W/S) oder Klick auf eine Spur
         const ziel = e.aktion && e.klick ? spurAn(e.zeiger.y) : null;
-        const ev = schritt(z, dt, e.richtungNeu.y, ziel);
+        const ev = schritt(z, dt, e.richtungNeu.y, ziel, k.zufall);
         ansichtSchritt(a, dt);
         for (const x of ev) {
           switch (x.art) {
@@ -53,7 +57,7 @@ export const spurwechsel: MiniSpiel = {
               a.feder.stoss(1.2);
               fx.staub(WAGEN_X - WAGEN_B / 2, SPUR_Y[x.von], 'linie', { anzahl: 3 });
               k.ton.spielen('klick', x.nach < x.von ? 1.1 : 0.95);
-              reaktion = k.zufall.bereich(140, 220);
+              reaktion = demoReaktion();
               break;
             case 'rand':
               a.feder.stoss(-1.5);
@@ -67,17 +71,12 @@ export const spurwechsel: MiniSpiel = {
               fx.splitter(WAGEN_X + WAGEN_B / 2, z.y, 'spieler', { anzahl: 8, tempo: 200 });
               fx.welle(x.x, x.y, 'gefahr', 56, 0.35);
               fx.popup(WAGEN_X, z.y - 34, 'minus', 'gefahr');
-              fx.wackler(3);
               a.feder.stoss(-3);
-              k.ton.spielen('fehler');
+              k.leben.verlieren(WAGEN_X, z.y);
               break;
             case 'frei':
               k.ton.spielen('treffer', 1 + x.reihe * 0.015);
               if (z.frei % 6 === 0) fx.welle(WAGEN_X, z.y, 'spieler', 50, 0.3);
-              break;
-            case 'ziel':
-              fx.konfetti(WAGEN_X + 60, z.y, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
               break;
           }
         }
@@ -89,7 +88,7 @@ export const spurwechsel: MiniSpiel = {
         return { punkte: z.punkte };
       },
       demo() {
-        const ziel = demoZiel(z, reaktion);
+        const ziel = demoZiel(z, reaktion * tempoBei(z.strecke));
         if (ziel === null || ziel === z.spur) return {};
         return { richtungNeu: { x: 0, y: ziel > z.spur ? 1 : -1 } };
       },
@@ -101,7 +100,6 @@ export const spurwechsel: MiniSpiel = {
           frei: z.frei,
           unfaelle: z.unfaelle,
           muenzen: z.muenzen,
-          reihen: REIHEN,
           naechste: r ? { abstand: r.x - vorn, belegt: r.belegt, muenze: r.muenzeGeholt ? null : r.muenze } : null,
         };
       },

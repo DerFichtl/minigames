@@ -1,13 +1,13 @@
 /**
  * Spurwechsel – reine Spielregeln, ohne Zeichnen (testbar mit Vitest). Altes game9.
- * Ein Wagen fährt (von oben gesehen) nach rechts auf einer Straße mit 3 Spuren. Von rechts kommen Reihen mit Sperren
- * (1 oder 2 Spuren belegt, nie alle). Hoch/Runter wechselt die Spur, mit der Maus klickt man die Spur an.
- * Jede Reihe ohne Unfall = 1 Punkt, jede Münze = 1 Punkt (und zählt für die Währung). Feste Strecke (~30 s), keine Leben.
+ * Ein Wagen fährt (von oben gesehen) endlos nach rechts auf einer Straße mit 3 Spuren. Von rechts kommen Reihen mit Sperren
+ * (1 oder 2 Spuren belegt, nie alle), immer schneller und dichter. Hoch/Runter wechselt die Spur, mit der Maus klickt man sie an.
+ * Jede Reihe ohne Unfall = 1 Punkt, jede Münze = 1 Punkt (und zählt für die Währung). Ein Unfall kostet ein Leben (zählt die Hülle).
+ * Münzen liegen in der einzigen freien Spur einer Reihe mit zwei Sperren: dort, wo man sowieso hinfährt.
  */
 import type { Zufall } from '../../kern/zufall';
 
-export const REIHEN = 24;
-/** Münzen je Runde (zählen auch für die Währung, höchstens 6) */
+/** Münzen je Runde (zählen auch für die Währung), höchstens */
 export const MUENZEN = 6;
 export const SPUREN = 3;
 export const SPUR_Y = [120, 190, 260] as const;
@@ -22,11 +22,18 @@ export const SPERRE_H = 50;
 export const MUENZE_R = 12;
 /** Spurwechsel-Tempo (px/s quer) */
 export const QUER = 620;
+/** Tempo steigt mit der Strecke bis TEMPO_MAX; Zeit zwischen zwei Reihen sinkt bis ABSTAND_MIN */
 export const TEMPO_START = 280;
-export const TEMPO_ENDE = 400;
+export const TEMPO_PLUS = 0.008;
+export const TEMPO_MAX = 580;
+export const ABSTAND_START = 1.1;
+export const ABSTAND_MIN = 0.6;
+/** ab dieser Strecke kommen manchmal zwei Reihen kurz hintereinander, höchstens mit dieser Wahrscheinlichkeit */
+export const KURZ_AB = 6000;
+export const KURZ_MAX = 0.35;
 export const SCHUTZ = 1;
-export const START = 560;
-export const ZIEL_ABSTAND = 520;
+export const START = 820;
+export const VORAUS = 900;
 
 export type Spur = 0 | 1 | 2;
 
@@ -39,14 +46,16 @@ export interface Reihe {
 }
 
 export interface Zustand {
-  phase: 'faehrt' | 'ziel';
   strecke: number;
-  laenge: number;
   spur: Spur;
   /** tatsächliche Höhe der Wagenmitte (gleitet zur Spur) */
   y: number;
   schutz: number;
   reihen: Reihe[];
+  /** Erzeuger: x der nächsten Reihe, Anzahl erzeugt, Münzen gelegt */
+  naechstesX: number;
+  erzeugt: number;
+  gelegt: number;
   frei: number;
   unfaelle: number;
   muenzen: number;
@@ -58,29 +67,25 @@ export type Ereignis =
   | { art: 'rand'; richtung: -1 | 1 }
   | { art: 'muenze'; x: number; y: number }
   | { art: 'unfall'; x: number; y: number }
-  | { art: 'frei'; reihe: number }
-  | { art: 'ziel'; punkte: number };
+  | { art: 'frei'; reihe: number };
 
 type Quelle = Pick<Zufall, 'bereich' | 'ganz' | 'chance'>;
 
-export function tempoBei(strecke: number, laenge: number): number {
-  const t = Math.max(0, Math.min(1, strecke / laenge));
-  return TEMPO_START + (TEMPO_ENDE - TEMPO_START) * t;
+export function tempoBei(strecke: number): number {
+  return Math.min(TEMPO_MAX, TEMPO_START + TEMPO_PLUS * strecke);
 }
 
-/** 24 Reihen; die ersten drei mit nur einer Sperre; genau 6 Münzen in freien Spuren */
-export function neueStrecke(zufall: Quelle): { reihen: Reihe[]; laenge: number } {
-  const reihen: Reihe[] = [];
-  let x = START;
-  const grob = REIHEN * 330 + START;
-  // welche Reihen eine Münze bekommen
-  const mitMuenze = Array.from({ length: REIHEN }, (_, i) => i < MUENZEN);
-  for (let i = mitMuenze.length - 1; i > 0; i--) {
-    const j = zufall.ganz(0, i);
-    [mitMuenze[i], mitMuenze[j]] = [mitMuenze[j], mitMuenze[i]];
-  }
-  for (let i = 0; i < REIHEN; i++) {
-    const zwei = i >= 3 && zufall.chance(0.5);
+/** Zeit (s) zwischen zwei Reihen an dieser Stelle */
+export function abstandBei(strecke: number): number {
+  return Math.max(ABSTAND_MIN, ABSTAND_START - strecke * 0.000014);
+}
+
+/** Reihen bis `bis` erzeugen: die ersten drei mit nur einer Sperre, danach öfter zwei; Münze in jeder zweiten Zweier-Reihe */
+export function streckeErzeugen(z: Zustand, bis: number, zufall: Quelle): void {
+  while (z.naechstesX < bis) {
+    const i = z.erzeugt;
+    const x = z.naechstesX;
+    const zwei = i >= 3 && zufall.chance(Math.min(0.7, 0.4 + x * 0.00001));
     const belegt: [boolean, boolean, boolean] = [false, false, false];
     if (zwei) belegt[zufall.ganz(0, 2)] = true;
     // zweite (bzw. einzige) Sperre in einer anderen Spur
@@ -92,28 +97,36 @@ export function neueStrecke(zufall: Quelle): { reihen: Reihe[]; laenge: number }
       }
     }
     const frei = ([0, 1, 2] as Spur[]).filter((s) => !belegt[s]);
-    const muenze = mitMuenze[i] ? frei[zufall.ganz(0, frei.length - 1)] : null;
-    reihen.push({ x, belegt, muenze, muenzeGeholt: false, ergebnis: null });
-    x += tempoBei(x, grob) * zufall.bereich(0.9, 1.25);
+    let muenze: Spur | null = null;
+    if (zwei && z.gelegt < MUENZEN && zufall.chance(0.5)) {
+      muenze = frei[0];
+      z.gelegt++;
+    }
+    z.reihen.push({ x, belegt, muenze, muenzeGeholt: false, ergebnis: null });
+    // später kommen manchmal zwei Reihen kurz hintereinander (schnell zweimal wechseln)
+    const kurz = x > KURZ_AB && zufall.chance(Math.min(KURZ_MAX, (x - KURZ_AB) * 0.00001));
+    z.naechstesX = x + tempoBei(x) * abstandBei(x) * (kurz ? 0.55 : zufall.bereich(0.85, 1.12));
+    z.erzeugt++;
   }
-  return { reihen, laenge: x + ZIEL_ABSTAND };
 }
 
 export function neuerZustand(zufall: Quelle): Zustand {
-  const { reihen, laenge } = neueStrecke(zufall);
-  return {
-    phase: 'faehrt',
+  const z: Zustand = {
     strecke: 0,
-    laenge,
     spur: 1,
     y: SPUR_Y[1],
     schutz: 0,
-    reihen,
+    reihen: [],
+    naechstesX: START,
+    erzeugt: 0,
+    gelegt: 0,
     frei: 0,
     unfaelle: 0,
     muenzen: 0,
     punkte: 0,
   };
+  streckeErzeugen(z, VORAUS, zufall);
+  return z;
 }
 
 export const wagenWelt = (z: Zustand) => z.strecke + WAGEN_X;
@@ -128,10 +141,10 @@ export function spurAn(y: number): Spur {
 /**
  * Ein fester Schritt. `richtung` = -1 (hoch), 1 (runter) oder 0; `ziel` = angeklickte Spur oder null.
  */
-export function schritt(z: Zustand, dt: number, richtung: number, ziel: Spur | null): Ereignis[] {
+export function schritt(z: Zustand, dt: number, richtung: number, ziel: Spur | null, zufall: Quelle): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'ziel') return ev;
-  z.strecke += tempoBei(z.strecke, z.laenge) * dt;
+  z.strecke += tempoBei(z.strecke) * dt;
+  streckeErzeugen(z, z.strecke + VORAUS, zufall);
   z.schutz = Math.max(0, z.schutz - dt);
 
   // Spur wählen
@@ -182,24 +195,21 @@ export function schritt(z: Zustand, dt: number, richtung: number, ziel: Spur | n
   });
 
   // Reihen hinter dem Wagen: ohne Unfall = 1 Punkt
-  z.reihen.forEach((r, i) => {
+  z.reihen.forEach((r) => {
     if (!r.ergebnis && r.x + SPERRE_B < wl - 4) {
       r.ergebnis = 'frei';
       z.frei++;
       z.punkte++;
-      ev.push({ art: 'frei', reihe: i });
+      ev.push({ art: 'frei', reihe: z.frei });
     }
   });
-
-  if (wagenWelt(z) >= z.laenge - ZIEL_ABSTAND / 2) {
-    z.phase = 'ziel';
-    ev.push({ art: 'ziel', punkte: z.punkte });
-  }
+  // weit hinten Liegendes vergessen
+  if (z.reihen.length > 30) z.reihen = z.reihen.filter((r) => r.x > z.strecke - 200 || !r.ergebnis);
   return ev;
 }
 
 /**
- * Sterne-Schwellen: Reihe ohne Unfall +1 (24), Münze +1 (6), höchstens 30.
- * 12 = die Hälfte, 21 = wenige Unfälle, 27 = fast alles.
+ * Sterne-Schwellen (endlos, T-104): 1 Stern leicht, 3 Sterne für einen guten Spieler nach etwa 60–90 s.
+ * Reihe +1, Münze +1. Demo: ~33 nach 30 s, ~69 nach 60 s, ~115 nach 90 s.
  */
-export const STERNE: [number, number, number] = [12, 21, 27];
+export const STERNE: [number, number, number] = [20, 60, 110];

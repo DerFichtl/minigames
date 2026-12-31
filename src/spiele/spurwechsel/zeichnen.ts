@@ -13,7 +13,6 @@ import {
   WAGEN_B,
   WAGEN_H,
   WAGEN_X,
-  ZIEL_ABSTAND,
   type Zustand,
 } from './logik';
 
@@ -79,17 +78,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     kasten(g, px + 60, STRASSE_UNTEN + 14, 10, 10, 3);
   }
 
-  // Ziellinie: Schachbrett quer über die Straße
-  const zx = z.laenge - ZIEL_ABSTAND / 2 - s;
-  if (zx < 700 && zx > -40) {
-    for (let y = STRASSE_OBEN; y < STRASSE_UNTEN; y += 10) {
-      for (let k = 0; k < 2; k++) {
-        g.fillStyle = (y / 10 + k) % 2 === 0 ? PALETTE.hell : PALETTE.nacht;
-        g.fillRect(zx + k * 10, y, 10, 10);
-      }
-    }
-  }
-
   // Reihen: Sperren und Münzen
   for (const r of z.reihen) {
     const rx = r.x - s;
@@ -102,7 +90,15 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     if (r.muenze !== null && !r.muenzeGeholt) spielMuenze(g, rx + SPERRE_B / 2, SPUR_Y[r.muenze], a.zeit, fx.an);
   }
 
-  // Wagen: neigt sich beim Spurwechsel, halb durchsichtig solange geschützt
+  // Wagen: neigt sich beim Spurwechsel; solange geschützt, pulsiert ein Ring um ihn (deckend, keine Mischfarben über Sperren)
+  if (z.schutz > 0) {
+    const puls = 0.5 + 0.5 * Math.sin(a.zeit * 18);
+    g.strokeStyle = PALETTE.spieler;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(WAGEN_X - WAGEN_B / 2 - 8 - 2 * puls, z.y - WAGEN_H / 2 - 8 - 2 * puls, WAGEN_B + 16 + 4 * puls, WAGEN_H + 16 + 4 * puls, 10);
+    g.stroke();
+  }
   const d = SPUR_Y[z.spur] - z.y;
   const neigung = klemmen(d / SPUR_H, -1, 1) * 0.35;
   const [qb, qh] = a.feder.quetschung();
@@ -111,18 +107,8 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.translate(WAGEN_X, z.y);
   g.rotate(neigung);
   g.scale(qb, qh);
-  if (z.schutz > 0) g.globalAlpha = 0.5;
   wagen(g, { stimmung: a.figur.stimmung(), blinzeln: a.figur.werte().blinzeln });
   g.restore();
-
-  // Strecke oben in der Mitte
-  const anteil = klemmen(z.strecke / (z.laenge - ZIEL_ABSTAND / 2 - WAGEN_X), 0, 1);
-  g.fillStyle = PALETTE.linie;
-  kasten(g, 200, 26, 240, 8, 4);
-  g.fillStyle = PALETTE.spieler;
-  kasten(g, 200, 26, Math.max(8, 240 * anteil), 8, 4);
-  g.fillStyle = PALETTE.gut;
-  kasten(g, 446, 22, 16, 16, 4);
 }
 
 /** Symbol für Titel-Tafel und Map: drei Spuren, Wagen weicht einer Sperre aus, Münze (etwa 80 × 80) */
