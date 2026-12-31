@@ -1,6 +1,6 @@
 import { PALETTE } from './palette';
 
-/** Logische Bühne 640 × 360, Raster 20 px (Konzept Abschnitt 3). */
+/** Logische Bühne 640 × 360, Maßeinheit 20 px (Konzept Abschnitt 3; das Raster wird nicht gezeichnet). */
 export const BREITE = 640;
 export const HOEHE = 360;
 export const RASTER = 20;

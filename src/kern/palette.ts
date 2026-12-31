@@ -4,7 +4,7 @@ export const PALETTE = {
   nacht: '#0E1020',
   /** Flächen, Boden, Tafeln */
   tiefe: '#1B1F3A',
-  /** Raster, Rahmen, ruhende Teile */
+  /** Rahmen, ruhende Teile */
   linie: '#2E3560',
   /** Schrift, neutrale Objekte */
   hell: '#F2F4FF',

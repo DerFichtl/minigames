@@ -8,7 +8,7 @@ import { DT } from '../kern/schleife';
 import { neuerStand, rundeAbrechnen } from '../kern/speicher';
 
 /**
- * Musterszene (?muster, Konzept 11): alle Bausteine auf dem Raster und alle Effekte nacheinander,
+ * Musterszene (?muster, Konzept 11): alle Bausteine und alle Effekte nacheinander,
  * rechts die Ende-Tafel. Prüfpunkt für den Stil. Aktion löst den nächsten Effekt sofort aus.
  */
 const ABLAUF = ['funken', 'welle', 'wackeln', 'popup', 'splitter', 'konfetti', 'staub', 'blitz', 'blende'] as const;

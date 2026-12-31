@@ -118,6 +118,7 @@ export interface Abrechnung {
   sterne: number;
   muenzen: number;
   xp: number;
+  /** Bestwert übertroffen; nie bei der allerersten Runde eines Spiels */
   neuerBest: boolean;
   bestVorher: number;
   levelVorher: number;
@@ -154,7 +155,7 @@ export function rundeAbrechnen(
     sterne,
     muenzen,
     xp,
-    neuerBest: punkte > vorher.best,
+    neuerBest: vorher.runden > 0 && punkte > vorher.best,
     bestVorher: vorher.best,
     levelVorher,
     levelNachher: levelAus(stand.xp),

@@ -95,7 +95,9 @@ describe('Belohnung (Konzept 8)', () => {
     const b = rundeAbrechnen(a.stand, 'stapeln', 7, S);
     expect(b.stand.spiele.stapeln).toEqual({ best: 12, sterne: 2, runden: 2 });
     expect(b.neuerBest).toBe(false);
-    expect(a.neuerBest).toBe(true);
+    // allererste Runde ist kein „neuer Bestwert“ (es gab noch keinen)
+    expect(a.neuerBest).toBe(false);
+    expect(rundeAbrechnen(b.stand, 'stapeln', 13, S).neuerBest).toBe(true);
   });
   it('alter Stand bleibt unverändert', () => {
     const alt = neuerStand();

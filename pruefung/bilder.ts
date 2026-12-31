@@ -1,13 +1,38 @@
 /**
- * Bilder für die Vorlage (deviceScaleFactor 2) nach bilder/: `npm run bilder`
- * Titel, Spiel mit Aufprall, Ende, Musterszene, Vorher/Nachher. Kontaktbogen kommt aus `npm run pruefung`.
+ * Bilder je Spiel (deviceScaleFactor 2) nach bilder/: `npm run bilder -- <id> [<id> …]` (ohne id: alle Spiele mit Eintrag unten)
+ * Je Spiel: Titel, Spiel mit Effekt, Ende, Vorher/Nachher. Dazu die Musterszene. Kontaktbogen kommt aus `npm run pruefung`.
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { chromium, type Page } from '@playwright/test';
 import { createServer } from 'vite';
-import { bis, oeffnen, schritte, spielStarten } from './browser';
+import { SPIELE } from '../src/spiele';
+import { bis, info, oeffnen, schritte, spielStarten } from './browser';
+
+type Info = (NonNullable<Awaited<ReturnType<typeof info>>> & { punkte?: number }) | null;
+
+/** Je Spiel: altes Bild (bilder/vorher/) und wann das Spielbild entsteht. */
+interface BildPlan {
+  alt: string;
+  altName: string;
+  /** Bedingung für den Moment „Spiel mit Effekt“ (bekommt Info jetzt und vorher) */
+  moment: (jetzt: Info, vorher: Info) => boolean;
+  /** so viele Schritte nach dem Moment, damit der Effekt gut sichtbar ist */
+  nach: number;
+}
+
+const ab = (n: number) => (j: Info) => (j?.fortschritt?.[0] ?? 0) >= n;
+const sprung = (d: number) => (j: Info, v: Info) => (j?.punkte ?? 0) - (v?.punkte ?? 0) === d;
+
+export const PLAENE: Record<string, BildPlan> = {
+  stapeln: {
+    alt: 'game10-spiel.png',
+    altName: 'game10',
+    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
+    nach: Number(process.env.NACH ?? 4),
+  },
+};
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ziel = join(wurzel, 'bilder');
@@ -21,46 +46,15 @@ const page = await browser.newPage({ viewport: { width: 640, height: 360 }, devi
 const fehler: string[] = [];
 page.on('pageerror', (e) => fehler.push(e.message));
 const seed = process.env.SEED ?? '1';
-const q = `?spiel=stapeln&standbild&seed=${seed}&leer&auto=demo`;
 
-await oeffnen(page, basis, q);
-await schritte(page, 30);
-await page.screenshot({ path: join(ziel, 'stapeln-titel.png') });
-
-await spielStarten(page);
-// Aufprall mit „perfekt“ ab dem 5. Block suchen: Punkte springen um 2
-const aufprallAb = Number(process.env.AUFPRALL ?? 5);
-let vorher = 0;
-await bis(
-  page,
-  (i) => {
-    const p = (i as unknown as { punkte: number }).punkte;
-    const treffer = p - vorher === 2 && (i?.fortschritt?.[0] ?? 0) >= aufprallAb;
-    vorher = p;
-    return treffer;
-  },
-  6000,
-  1,
-);
-await schritte(page, Number(process.env.NACH ?? 4));
-const spielPng = await page.screenshot({ path: join(ziel, 'stapeln-spiel.png') });
-
-await bis(page, (i) => i?.phase === 'ende', 6000, 10);
-await schritte(page, 150);
-await page.screenshot({ path: join(ziel, 'stapeln-ende.png') });
-
-await oeffnen(page, basis, '?muster&standbild&seed=1');
-await schritte(page, Number(process.env.MUSTER ?? 48));
-await page.screenshot({ path: join(ziel, 'musterszene.png') });
-
-// Vorher/Nachher: altes Bild links, neues rechts, gleiche Höhe
-const alt = join(wurzel, 'bilder', 'vorher', 'game10-spiel.png');
-if (existsSync(alt)) {
+async function vorherNachher(id: string, plan: BildPlan, spielPng: Buffer, titel: string): Promise<void> {
+  const alt = join(wurzel, 'bilder', 'vorher', plan.alt);
+  if (!existsSync(alt)) return;
   const v = await browser.newPage({ viewport: { width: 1400, height: 500 }, deviceScaleFactor: 1 });
   await v.setContent(`<html><body style="margin:0;background:#0E1020;color:#F2F4FF;font:bold 22px sans-serif">
     <div style="display:inline-flex;gap:24px;padding:24px;align-items:flex-start">
-      <figure style="margin:0"><img id="a" style="height:360px;display:block;background:#fff" src="data:image/png;base64,${readFileSync(alt).toString('base64')}"><figcaption style="padding-top:8px">vorher (game10, 2020)</figcaption></figure>
-      <figure style="margin:0"><img id="b" style="height:360px;width:640px;display:block" src="data:image/png;base64,${spielPng.toString('base64')}"><figcaption style="padding-top:8px">nachher (Stapeln)</figcaption></figure>
+      <figure style="margin:0"><img id="a" style="height:360px;display:block;background:#fff" src="data:image/png;base64,${readFileSync(alt).toString('base64')}"><figcaption style="padding-top:8px">vorher (${plan.altName}, 2020)</figcaption></figure>
+      <figure style="margin:0"><img id="b" style="height:360px;width:640px;display:block" src="data:image/png;base64,${spielPng.toString('base64')}"><figcaption style="padding-top:8px">nachher (${titel})</figcaption></figure>
     </div></body></html>`);
   await v.waitForFunction(() => [...document.images].every((i) => i.complete));
   const box = await v.evaluate(() => {
@@ -68,8 +62,51 @@ if (existsSync(alt)) {
     return { width: Math.ceil(d.width), height: Math.ceil(d.height) };
   });
   await v.setViewportSize({ width: Math.max(box.width, 700), height: box.height });
-  writeFileSync(join(ziel, 'vorher-nachher.png'), await v.screenshot({ fullPage: true }));
+  writeFileSync(join(ziel, `${id}-vorher-nachher.png`), await v.screenshot({ fullPage: true }));
+  await v.close();
 }
+
+async function spielBilder(p: Page, id: string, plan: BildPlan): Promise<void> {
+  const q = `?spiel=${id}&standbild&seed=${seed}&leer&auto=demo`;
+  await oeffnen(p, basis, q);
+  await schritte(p, 30);
+  await p.screenshot({ path: join(ziel, `${id}-titel.png`) });
+
+  await spielStarten(p);
+  let vorher: Info = (await info(p)) as Info;
+  await bis(
+    p,
+    (i) => {
+      const t = plan.moment(i as Info, vorher);
+      vorher = i as Info;
+      return t;
+    },
+    6000,
+    1,
+  );
+  await schritte(p, plan.nach);
+  const spielPng = await p.screenshot({ path: join(ziel, `${id}-spiel.png`) });
+
+  await bis(p, (i) => i?.phase === 'ende', 6000, 10);
+  await schritte(p, 150);
+  await p.screenshot({ path: join(ziel, `${id}-ende.png`) });
+  await vorherNachher(id, plan, spielPng, SPIELE.find((s) => s.id === id)?.titel ?? id);
+}
+
+const gewuenscht = process.argv.slice(2).filter((a) => !a.startsWith('-'));
+const ids = gewuenscht.length ? gewuenscht : Object.keys(PLAENE);
+for (const id of ids) {
+  const plan = PLAENE[id];
+  if (!plan) {
+    console.error(`Kein Bildplan für „${id}“ in pruefung/bilder.ts`);
+    process.exit(1);
+  }
+  await spielBilder(page, id, plan);
+}
+
+await oeffnen(page, basis, '?muster&standbild&seed=1');
+await schritte(page, Number(process.env.MUSTER ?? 48));
+await page.screenshot({ path: join(ziel, 'musterszene.png') });
 
 const bogen = join(wurzel, 'pruefung-ergebnis', 'kontaktbogen.png');
 if (existsSync(bogen)) copyFileSync(bogen, join(ziel, 'kontaktbogen.png'));
@@ -80,4 +117,4 @@ if (fehler.length) {
   console.error(fehler.join('\n'));
   process.exit(1);
 }
-console.log('Bilder in', ziel);
+console.log('Bilder in', ziel, '·', ids.join(', '));

@@ -48,3 +48,16 @@ describe('Prüfwerkzeug', () => {
     expect(bildPruefen([...x, ...x, ...x, ...x], 2).falsch).toBe(4);
   });
 });
+
+describe('Hintergrund', () => {
+  it('kein Raster: ohne Vignette genau eine Fläche in „nacht“', async () => {
+    const { hintergrund } = await import('../src/kern/effekte');
+    const aufrufe: string[] = [];
+    const g = new Proxy({} as Record<string, unknown>, {
+      get: (t, k) => (k in t ? t[k as string] : (..._a: unknown[]) => aufrufe.push(String(k))),
+      set: (t, k, v) => ((t[k as string] = v), true),
+    }) as unknown as CanvasRenderingContext2D;
+    hintergrund(g, false);
+    expect(aufrufe).toEqual(['fillRect']);
+  });
+});

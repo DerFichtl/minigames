@@ -128,7 +128,7 @@ export function endeTafelZeichnen(g: Grafik, d: EndeDaten, skala = 1): void {
   tafel(g, 150, 30, 340, 300);
   text(g, d.titel, 320, 58, 18, 'hell', 'center', 0.7);
   text(g, String(d.a.punkte), 320, 100, 52, 'hell');
-  if (d.a.neuerBest && d.a.punkte > 0) text(g, 'Neuer Bestwert', 320, 136, 16, 'gold');
+  if (d.a.neuerBest) text(g, 'Neuer Bestwert', 320, 136, 16, 'gold');
   else text(g, `Bestwert ${Math.max(d.a.bestVorher, d.a.punkte)}`, 320, 136, 16, 'hell', 'center', 0.6);
 
   // Sterne
@@ -160,7 +160,7 @@ export function endeTafelZeichnen(g: Grafik, d: EndeDaten, skala = 1): void {
   muenze(g, 210, 228, 12, PALETTE.gold, PALETTE.tiefe);
   text(g, `+${d.a.muenzen}`, 230, 229, 20, 'gold', 'left');
   text(g, `+${d.a.xp} XP`, 304, 229, 20, 'spieler', 'left');
-  text(g, `Lv ${d.a.levelNachher}`, 430, 229, 16, 'hell', 'right', d.a.levelNachher > d.a.levelVorher ? 1 : 0.7);
+  text(g, `Level ${d.a.levelNachher}`, 430, 229, 16, 'hell', 'right', d.a.levelNachher > d.a.levelVorher ? 1 : 0.7);
   // Level-Balken
   g.fillStyle = PALETTE.linie;
   kasten(g, 190, 246, 260, 8, 4);
