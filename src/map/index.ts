@@ -1,3 +1,5 @@
+import { SCHRANK } from '../schrank/symbol';
+import { setzeAussehen } from '../kern/figur';
 import type { Grafik } from '../kern/buehne';
 import { Effekte, hintergrund, KreisBlende } from '../kern/effekte';
 import { type Eingabe, leereEingabe } from '../kern/eingabe';
@@ -44,6 +46,7 @@ export class Karte {
   ) {
     this.spiele = new Map(spiele.map((s) => [s.id, s]));
     this.stand = laden(o.ablage);
+    setzeAussehen(this.stand.figur.angezogen);
     if (o.muenzen != null || o.xp != null) {
       if (o.muenzen != null) this.stand.muenzen = Math.max(0, Math.floor(o.muenzen));
       if (o.xp != null) this.stand.xp = Math.max(0, Math.floor(o.xp));
@@ -171,7 +174,7 @@ export class Karte {
         id: o.id,
         x: o.x,
         y: o.y,
-        status: this.o.alleFrei ? 'offen' : freischaltbar(this.stand, o.preis),
+        status: this.o.alleFrei || o.id === SCHRANK ? 'offen' : freischaltbar(this.stand, o.preis),
       })),
       muenzen: this.stand.muenzen,
       level: levelAus(this.stand.xp),

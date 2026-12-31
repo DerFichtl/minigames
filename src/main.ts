@@ -6,6 +6,9 @@ import { PALETTE } from './kern/palette';
 import { DT, starteSchleife } from './kern/schleife';
 import { startwertAus } from './kern/zufall';
 import { FigurBogen } from './muster/figurbogen';
+import { Varianten } from './muster/varianten';
+import { Autos } from './muster/autos';
+import { Schrank } from './schrank';
 import { Muster } from './muster/muster';
 import { Auswahl } from './auswahl';
 import { Karte } from './map';
@@ -70,6 +73,12 @@ async function start(): Promise<void> {
     szene = new Muster(effekte, startwert);
   } else if (p.has('figur')) {
     szene = new FigurBogen(effekte, startwert);
+  } else if (p.has('varianten')) {
+    szene = new Varianten();
+  } else if (p.has('autos')) {
+    szene = new Autos();
+  } else if (p.has('schrank')) {
+    szene = new Schrank({ effekte, startwert, ablage, zurMap: () => geheZu(''), spielIds: SPIELE.map((s) => s.id) });
   } else if (spiel) {
     const auto = p.get('auto');
     szene = new Huelle(spiel, {
@@ -86,7 +95,7 @@ async function start(): Promise<void> {
       effekte,
       startwert,
       ablage,
-      los: (id) => geheZu(`?spiel=${id}`),
+      los: (id) => geheZu(id === 'schrank' ? '?schrank' : `?spiel=${id}`),
       alleFrei: p.get('frei') === 'alle',
       muenzen: zahlParam('muenzen'),
       xp: zahlParam('xp'),

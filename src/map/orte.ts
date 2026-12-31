@@ -23,6 +23,9 @@ export const PREISE: Preis[] = [
   { id: 'schloss', preis: 14, minLevel: 7 },
 ];
 
+/** Schrank (Figur-Teile kaufen und anziehen): kein Spiel, immer offen, kommt ans Ende des Weges (nächster freier Platz) */
+export const SCHRANK_PREIS: Preis = { id: 'schrank', preis: 0, minLevel: 1 };
+
 /**
  * Plätze auf der Insel (Bühne 640 × 360, oben 50 px für die Leiste), als Schlange in drei Reihen;
  * so gewählt, dass die Insel samt Uferring ganz sichtbar bleibt (Rand 64 px um den Weg).
@@ -43,4 +46,6 @@ export const PLAETZE: { x: number; y: number }[] = [
   { x: 205, y: 280 },
   { x: 320, y: 280 },
   { x: 435, y: 280 },
+  // 15. Platz: Schrank
+  { x: 550, y: 280 },
 ];

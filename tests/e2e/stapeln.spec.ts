@@ -55,7 +55,7 @@ test('Stapeln mit Tastatur bis zum Rundenende, Speicherstand wird geschrieben', 
   expect(i.rundenDauer).toBeGreaterThan(5);
   expect(i.rundenDauer).toBeLessThan(120);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
-  expect(gespeichert.version).toBe(2);
+  expect(gespeichert.version).toBe(3);
   expect(gespeichert.spiele.stapeln.runden).toBe(1);
   expect(gespeichert.xp).toBe(5 + 5 * i.sterne);
   expect(fehler).toEqual([]);

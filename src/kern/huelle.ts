@@ -2,7 +2,7 @@ import { BREITE, HOEHE, type Grafik } from './buehne';
 import { Effekte, easing, Feder, hintergrund, KreisBlende, klemmen, MUENZ_ZAEHLER } from './effekte';
 import { type Eingabe, leereEingabe } from './eingabe';
 import { farbe, type Farbe, PALETTE } from './palette';
-import { FigurBewegung, type Stimmung, zeichneBewegteFigur, zeichneFigur } from './figur';
+import { FigurBewegung, setzeAussehen, type Stimmung, zeichneBewegteFigur, zeichneFigur } from './figur';
 import { Zuschauer } from './zuschauer';
 import { kasten, muenze, stern } from './formen';
 import type { MiniSpiel, Runde } from './spiel';
@@ -267,6 +267,8 @@ export class Huelle {
     private o: HuellenOptionen,
   ) {
     this.stand = laden(o.ablage);
+    // die angezogene Figur gilt im ganzen Spiel (Spielfigur, Zuschauer, Leben-Köpfe, Ende-Tafel)
+    setzeAussehen(this.stand.figur.angezogen);
     this.ton = new Ton(this.stand.einstellungen.ton);
     this.ui = new Effekte(o.effekte, o.startwert + 77);
     this.effekte = new Effekte(o.effekte, o.startwert);

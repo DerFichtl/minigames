@@ -17,16 +17,17 @@ function laufen(z: Zustand, stand: Stand, e: Ein, n = 600): Ereignis[] {
 }
 
 describe('Map: Orte und Weg', () => {
-  it('nur vorhandene Spiele, in fester Reihenfolge, auf den ersten Plätzen', () => {
+  it('nur vorhandene Spiele, in fester Reihenfolge, auf den ersten Plätzen; der Schrank immer am Ende', () => {
     const o = orteFuer(['merken', 'stopp', 'stapeln', 'gibtsnicht']);
-    expect(o.map((x) => x.id)).toEqual(['stapeln', 'stopp', 'merken']);
-    expect(o.map((x) => ({ x: x.x, y: x.y }))).toEqual(PLAETZE.slice(0, 3));
+    expect(o.map((x) => x.id)).toEqual(['stapeln', 'stopp', 'merken', 'schrank']);
+    expect(o.map((x) => ({ x: x.x, y: x.y }))).toEqual(PLAETZE.slice(0, 4));
     expect(o[0].s).toBe(0);
     expect(o[2].s).toBeGreaterThan(o[1].s);
   });
-  it('alle 14 Orte haben einen Platz, nicht zu nah; Insel samt Uferring ganz im Bild unter der Leiste', () => {
+  it('alle 14 Orte und der Schrank haben einen Platz, nicht zu nah; Insel samt Uferring ganz im Bild unter der Leiste', () => {
     const o = orteFuer(ALLE);
-    expect(o).toHaveLength(14);
+    expect(o).toHaveLength(15);
+    expect(o[14].id).toBe('schrank');
     const rand = INSEL_HALB + INSEL_RAND + UFER;
     for (const a of o) {
       expect(a.y - rand).toBeGreaterThanOrEqual(52);
@@ -55,7 +56,7 @@ describe('Map: Orte und Weg', () => {
     expect(punktBei(o, 0)).toEqual({ x: o[0].x, y: o[0].y });
     const m = punktBei(o, (o[0].s + o[1].s) / 2);
     expect(m.x).toBeCloseTo((o[0].x + o[1].x) / 2, 5);
-    expect(punktBei(o, 1e6)).toEqual({ x: o[13].x, y: o[13].y });
+    expect(punktBei(o, 1e6)).toEqual({ x: o[14].x, y: o[14].y });
   });
   it('Ort unter dem Zeiger und Nachbar in Pfeilrichtung', () => {
     const o = orteFuer(ALLE);
@@ -122,8 +123,13 @@ describe('Map: Figur und Aktion', () => {
     const z = neuerZustand(orteFuer(['stapeln', 'stopp']), null);
     laufen(z, neuerStand(), pfeil(1, 0));
     expect(ortHier(z)).toBe(1);
+    // dahinter der Schrank, danach ist Schluss
     laufen(z, neuerStand(), pfeil(1, 0));
-    expect(ortHier(z)).toBe(1);
+    expect(ortHier(z)).toBe(2);
+    laufen(z, neuerStand(), pfeil(1, 0));
+    expect(ortHier(z)).toBe(2);
+    // Schrank ist immer offen, auch ohne Münzen
+    expect(schritt(z, DT, aktion(), neuerStand())[0]).toMatchObject({ art: 'oeffnen', id: 'schrank' });
     expect(schritt(neuerZustand([], null), DT, aktion(), neuerStand())).toEqual([]);
   });
 });

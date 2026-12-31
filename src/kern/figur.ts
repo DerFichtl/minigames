@@ -1,19 +1,90 @@
 import type { Grafik } from './buehne';
 import { Feder, klemmen } from './effekte/federn';
-import { kasten } from './formen';
-import { PALETTE } from './palette';
+import { kasten, kreis } from './formen';
+import { FIGUR_FARBEN, FIGUR_PALETTE, type FigurFarbe, figurHelligkeit } from './palette';
 
 /**
  * Die gemeinsame Spielfigur („Blocky“): abgerundeter Cyan-Block, von der Seite ein Auge, von vorne zwei.
- * Cyan heißt in allen Spielen „das bist du“. Personalisiert wird später über Teile (kopf/auge/oben/unten),
- * nicht über die Körperfarbe. Standard: keine Teile.
+ * Standard: Cyan-Körper, dunkles Auge, nichts an. Personalisiert über den Schrank: Kopfbedeckung, Augenform, Hose
+ * und Farben für Körper, Auge, Kopfbedeckung, Hose und Auto (Nutzer 31.12.2026: alles einfärbbar).
  */
 
 export type FigurAnsicht = 'seite' | 'vorne' | 'oben';
 export type Stimmung = 'normal' | 'freut' | 'aergert';
-export type TeilPlatz = 'kopf' | 'auge' | 'oben' | 'unten';
-/** Teile je Platz als Kennung (z. B. kopf: 'kappe'); fehlend oder 'keine' = Standard */
-export type Teile = Partial<Record<TeilPlatz, string>>;
+
+/** Kopfbedeckungen (Nutzer 31.12.: Kappe, Stirnband ohne flatternden Teil, Antenne, Krone; Mütze fällt weg) */
+export const KOEPFE = ['keine', 'kappe', 'stirnband', 'antenne', 'krone'] as const;
+export type Kopf = (typeof KOEPFE)[number];
+/** Augenformen (alle vom Nutzer bestätigt) */
+export const AUGEN = ['rund', 'punkt', 'schmal', 'gross', 'visier'] as const;
+export type Auge = (typeof AUGEN)[number];
+/** Ober-/Unterteil: nur noch die Hose */
+export const HOSEN = ['keine', 'hose'] as const;
+export type Hose = (typeof HOSEN)[number];
+
+/** Wie die Figur aussieht: Teile und Farben (alles einfärbbar, auch Körper und Auge) */
+export interface Aussehen {
+  koerper: FigurFarbe;
+  auge: Auge;
+  augeFarbe: FigurFarbe;
+  kopf: Kopf;
+  kopfFarbe: FigurFarbe;
+  hose: Hose;
+  hoseFarbe: FigurFarbe;
+  /** Farbe des Autos (Spurwechsel) */
+  autoFarbe: FigurFarbe;
+}
+
+/** Standard: Cyan-Körper, dunkles rundes Auge, nichts an */
+export const STANDARD_AUSSEHEN: Aussehen = {
+  koerper: 'cyan',
+  auge: 'rund',
+  augeFarbe: 'nacht',
+  kopf: 'keine',
+  kopfFarbe: 'hell',
+  hose: 'keine',
+  hoseFarbe: 'dunkelblau',
+  autoFarbe: 'hell',
+};
+
+/** Körperfarben: alles außer Nacht (die Figur verschwände im Hintergrund) */
+export const KOERPER_FARBEN: FigurFarbe[] = FIGUR_FARBEN.filter((f) => f !== 'nacht');
+
+/**
+ * Lesbarkeit: Auge hebt sich immer vom Körper ab (sonst dunkel bzw. hell), Hose und Kopfbedeckung nie in Körperfarbe,
+ * Körper nie Nacht. Unbekannte Werte werden zum Standard.
+ */
+export function lesbar(roh: Partial<Aussehen>): Aussehen {
+  const a: Aussehen = { ...STANDARD_AUSSEHEN };
+  const farbe = (v: unknown, ersatz: FigurFarbe) => (FIGUR_FARBEN.includes(v as FigurFarbe) ? (v as FigurFarbe) : ersatz);
+  a.koerper = KOERPER_FARBEN.includes(roh.koerper as FigurFarbe) ? (roh.koerper as FigurFarbe) : STANDARD_AUSSEHEN.koerper;
+  a.auge = AUGEN.includes(roh.auge as Auge) ? (roh.auge as Auge) : STANDARD_AUSSEHEN.auge;
+  a.kopf = KOEPFE.includes(roh.kopf as Kopf) ? (roh.kopf as Kopf) : STANDARD_AUSSEHEN.kopf;
+  a.hose = HOSEN.includes(roh.hose as Hose) ? (roh.hose as Hose) : STANDARD_AUSSEHEN.hose;
+  a.augeFarbe = farbe(roh.augeFarbe, STANDARD_AUSSEHEN.augeFarbe);
+  a.kopfFarbe = farbe(roh.kopfFarbe, STANDARD_AUSSEHEN.kopfFarbe);
+  a.hoseFarbe = farbe(roh.hoseFarbe, STANDARD_AUSSEHEN.hoseFarbe);
+  a.autoFarbe = farbe(roh.autoFarbe, STANDARD_AUSSEHEN.autoFarbe);
+  const kHell = figurHelligkeit(a.koerper);
+  const gegen = (): FigurFarbe => (kHell > 0.45 ? 'nacht' : 'hell');
+  if (Math.abs(figurHelligkeit(a.augeFarbe) - kHell) < 0.3) a.augeFarbe = gegen();
+  if (a.hoseFarbe === a.koerper || Math.abs(figurHelligkeit(a.hoseFarbe) - kHell) < 0.08) a.hoseFarbe = kHell > 0.45 ? 'dunkelblau' : 'hell';
+  if (a.kopfFarbe === a.koerper) a.kopfFarbe = gegen() === 'nacht' ? 'dunkelblau' : 'hell';
+  return a;
+}
+
+/** Das Aussehen, das überall gilt (Spiele, Map, Zuschauer, Leben-Köpfe, Ende-Tafel); setzt die Hülle/Map aus dem Speicherstand. */
+let aktuell: Aussehen = STANDARD_AUSSEHEN;
+export function setzeAussehen(a: Partial<Aussehen>): void {
+  aktuell = lesbar(a);
+}
+export function aktuellesAussehen(): Aussehen {
+  return aktuell;
+}
+/** Autofarbe (für Spurwechsel) */
+export function autoFarbe(): string {
+  return FIGUR_PALETTE[aktuell.autoFarbe];
+}
 
 export interface FigurOptionen {
   /** Fußpunkt (Mitte unten) bei Seite/Vorne, Mitte bei „oben“ */
@@ -25,7 +96,8 @@ export interface FigurOptionen {
   /** Blickrichtung (Seite) bzw. Fahrtrichtung (oben): 1 = rechts, -1 = links */
   blick?: 1 | -1;
   stimmung?: Stimmung;
-  teile?: Teile;
+  /** eigenes Aussehen (Schrank-Vorschau); sonst das aktuelle */
+  aussehen?: Partial<Aussehen>;
   /** Stauchen/Strecken um den Fußpunkt (z. B. aus Feder.quetschung()) */
   sb?: number;
   sh?: number;
@@ -35,59 +107,6 @@ export interface FigurOptionen {
   /** zusätzlicher Versatz (z. B. Hüpfer, Wackeln) */
   dx?: number;
   dy?: number;
-}
-
-/** Zeichner für ein Teil: bekommt die Körper-Maße (lokal, Fußpunkt = 0,0, Körper von -g bis 0 in y). */
-export type TeilZeichner = (g: Grafik, m: { groesse: number; ansicht: FigurAnsicht; blick: 1 | -1 }) => void;
-
-/**
- * Teile-Katalog: Hier kommen später nur Daten bzw. kleine Zeichner dazu (nach dem Ja des Nutzers).
- * Unbekannte Kennungen werden ignoriert, die Figur sieht dann aus wie Standard.
- */
-export const TEILE: Record<TeilPlatz, Record<string, TeilZeichner>> = { kopf: {}, auge: {}, oben: {}, unten: {} };
-
-const ecke = (s: number) => Math.max(4, Math.round(s * 0.15));
-
-/** Auge als Kasten (x, y = links oben), Höhe schrumpft beim Blinzeln bis auf 4 px (Mindest-Linienstärke) */
-function auge(g: Grafik, x: number, y: number, b: number, h: number, stimmung: Stimmung, blinzeln: number, blick: number): void {
-  if (stimmung === 'freut') {
-    // Augen als Striche, leicht nach oben gewölbt
-    const sh = 4;
-    g.beginPath();
-    g.roundRect(x, y + h / 2 - sh / 2, b, sh, 2);
-    g.fill();
-    return;
-  }
-  const hh = Math.max(4, h * (1 - klemmen(blinzeln, 0, 1)));
-  const yy = y + (h - hh) / 2;
-  if (stimmung === 'aergert' && hh > 5) {
-    // ärgert sich: obere Kante schräg, zur Mitte (vorne) bzw. nach vorn (Seite) hin tiefer; blick = Richtung der tiefen Seite
-    const schraeg = Math.min(hh * 0.45, b * 0.5);
-    const innen = blick > 0 ? x + b : x;
-    const aussen = blick > 0 ? x : x + b;
-    g.beginPath();
-    g.moveTo(innen, yy + schraeg);
-    g.lineTo(aussen, yy);
-    g.lineTo(aussen, yy + hh);
-    g.lineTo(innen, yy + hh);
-    g.closePath();
-    g.fill();
-    return;
-  }
-  kasten(g, x, yy, b, hh, Math.min(3, hh / 2, b / 2));
-}
-
-function teileZeichnen(g: Grafik, teile: Teile | undefined, plaetze: TeilPlatz[], m: Parameters<TeilZeichner>[1]): boolean {
-  let gezeichnet = false;
-  for (const p of plaetze) {
-    const id = teile?.[p];
-    const z = id && id !== 'keine' ? TEILE[p][id] : undefined;
-    if (z) {
-      z(g, m);
-      gezeichnet = true;
-    }
-  }
-  return gezeichnet;
 }
 
 /** kleinste Größe der Figur: darunter passen zwei 4-px-Augen mit Rand nicht mehr hinein */
@@ -121,45 +140,173 @@ export function augenMasse(
   ];
 }
 
-/** Zeichnet die Figur. Nur Palettenfarben, keine Schrift, Linien ab 4 px. */
+const ecke = (s: number) => Math.max(4, Math.round(s * 0.15));
+const F = (f: FigurFarbe) => FIGUR_PALETTE[f];
+
+/** ein Auge, (x, y) = links oben, b × h; Form, Stimmung, Blinzeln */
+function auge(g: Grafik, a: Aussehen, x: number, y: number, b: number, h: number, stimmung: Stimmung, blinzeln: number, innen: number): void {
+  g.fillStyle = F(a.augeFarbe);
+  const zu = klemmen(blinzeln, 0, 1);
+  if (stimmung === 'freut' || zu > 0.85) {
+    // Augen als Striche
+    g.beginPath();
+    g.roundRect(x, y + h / 2 - 2, b, 4, 2);
+    g.fill();
+    return;
+  }
+  const form = a.auge;
+  if (form === 'punkt') {
+    const r = Math.max(2.5, Math.min(b, h) * 0.38) * (1 - zu * 0.5);
+    kreis(g, x + b / 2, y + h / 2, r);
+    return;
+  }
+  if (form === 'gross') {
+    const r = Math.max(3, Math.min(Math.max(b, h) * 0.62, b / 2 + 3, h / 2 + 3));
+    const cx = x + b / 2;
+    const cy = y + h / 2;
+    g.fillStyle = F(a.augeFarbe === 'hell' ? 'nacht' : 'hell');
+    kreis(g, cx, cy, r * (1 - zu * 0.6));
+    g.fillStyle = F(a.augeFarbe === 'hell' ? 'hell' : a.augeFarbe);
+    kreis(g, cx + innen * r * 0.25, cy, Math.max(2, r * 0.48));
+    return;
+  }
+  const hh0 = form === 'schmal' ? Math.max(4, h * 0.42) : h;
+  const hh = Math.max(4, hh0 * (1 - zu));
+  const yy = y + (h - hh) / 2;
+  if (stimmung === 'aergert' && hh > 5) {
+    // ärgert sich: obere Kante schräg, zur Mitte (vorne) bzw. nach vorn (Seite) hin tiefer
+    const schraeg = Math.min(hh * 0.45, b * 0.5);
+    const tief = innen > 0 ? x + b : x;
+    const hoch = innen > 0 ? x : x + b;
+    g.beginPath();
+    g.moveTo(tief, yy + schraeg);
+    g.lineTo(hoch, yy);
+    g.lineTo(hoch, yy + hh);
+    g.lineTo(tief, yy + hh);
+    g.closePath();
+    g.fill();
+    return;
+  }
+  kasten(g, x, yy, b, hh, Math.min(3, hh / 2, b / 2));
+}
+
+/** Kopfbedeckung (Seite/vorne), Körper von y = -s bis 0 */
+function kopfZeichnen(g: Grafik, a: Aussehen, s: number, ansicht: FigurAnsicht, blick: number): void {
+  if (a.kopf === 'keine') return;
+  const dick = Math.max(4, Math.round(s * 0.14));
+  g.fillStyle = F(a.kopfFarbe);
+  if (a.kopf === 'kappe') {
+    // Kappe: Haube auf dem Kopf, Schirm nach vorn (Seite) bzw. quer (vorne)
+    const h = Math.max(5, Math.round(s * 0.26));
+    kasten(g, -s / 2 - 1, -s - h + Math.round(s * 0.08), s + 2, h, Math.min(ecke(s) + 2, h));
+    if (ansicht === 'seite') kasten(g, blick > 0 ? s / 2 - 2 : -s / 2 - Math.round(s * 0.32) + 2, -s + Math.round(s * 0.04), Math.round(s * 0.32), dick * 0.8, 2);
+    else kasten(g, -s / 2 - 3, -s + Math.round(s * 0.04), s + 6, Math.max(4, dick * 0.7), 2);
+  } else if (a.kopf === 'stirnband') {
+    // Stirnband: nur das Band (ohne flatterndes Ende), über die Stirn
+    kasten(g, -s / 2 - 1, -s + Math.round(s * 0.1), s + 2, dick, 2);
+  } else if (a.kopf === 'antenne') {
+    const hoch = Math.max(8, Math.round(s * 0.4));
+    kasten(g, -2, -s - hoch, 4, hoch + 2, 2);
+    kreis(g, 0, -s - hoch, Math.max(3, s * 0.11));
+  } else if (a.kopf === 'krone') {
+    // Krone: drei Zacken auf einem Reif
+    const b = s * 0.8;
+    const h = Math.max(6, s * 0.3);
+    const y0 = -s + 2;
+    g.beginPath();
+    g.moveTo(-b / 2, y0);
+    g.lineTo(-b / 2, y0 - h);
+    g.lineTo(-b / 4, y0 - h * 0.5);
+    g.lineTo(0, y0 - h);
+    g.lineTo(b / 4, y0 - h * 0.5);
+    g.lineTo(b / 2, y0 - h);
+    g.lineTo(b / 2, y0);
+    g.closePath();
+    g.fill();
+  }
+}
+
+/** Kopfbedeckung von oben, Mitte (0, 0) */
+function kopfOben(g: Grafik, a: Aussehen, s: number, blick: number): void {
+  if (a.kopf === 'keine') return;
+  g.fillStyle = F(a.kopfFarbe);
+  if (a.kopf === 'kappe') {
+    kasten(g, -s * 0.4, -s * 0.4, s * 0.8, s * 0.8, Math.max(3, s * 0.2));
+    kasten(g, blick > 0 ? s * 0.35 : -s * 0.65, -s * 0.3, s * 0.3, s * 0.6, 3);
+  } else if (a.kopf === 'stirnband') {
+    g.strokeStyle = F(a.kopfFarbe);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(-s / 2 + 2, -s / 2 + 2, s - 4, s - 4, Math.max(3, ecke(s) - 1));
+    g.stroke();
+  } else if (a.kopf === 'antenne') {
+    kreis(g, 0, 0, Math.max(3, s * 0.16));
+  } else if (a.kopf === 'krone') {
+    g.strokeStyle = F(a.kopfFarbe);
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(-s * 0.32, -s * 0.32, s * 0.64, s * 0.64, 2);
+    g.stroke();
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) kreis(g, dx * s * 0.32, dy * s * 0.32, 2.5);
+  }
+}
+
+/** Zeichnet die Figur. Nur Palettenfarben und die zwei Figur-Töne, keine Schrift, Linien ab 4 px. */
 export function zeichneFigur(g: Grafik, o: FigurOptionen): void {
   const s = o.groesse ?? 30;
   const ansicht = o.ansicht ?? 'seite';
   const blick = o.blick ?? 1;
   const stimmung = o.stimmung ?? 'normal';
   const blinzeln = o.blinzeln ?? 0;
+  const a = o.aussehen ? lesbar({ ...aktuell, ...o.aussehen }) : aktuell;
   const r = ecke(s);
   g.save();
   g.translate(o.x + (o.dx ?? 0), o.y + (o.dy ?? 0));
   if (o.deckkraft !== undefined && o.deckkraft < 1) g.globalAlpha *= Math.max(0, o.deckkraft);
-  const m = { groesse: s, ansicht, blick };
+  g.scale(o.sb ?? 1, o.sh ?? 1);
 
   if (ansicht === 'oben') {
-    // von oben: Mitte (0,0); das Auge sieht man als Streifen an der Vorderkante
-    g.scale(o.sb ?? 1, o.sh ?? 1);
-    g.fillStyle = PALETTE.spieler;
+    // von oben: Mitte (0,0); das Auge sieht man als Streifen an der Vorderkante, dazu die Kopfbedeckung
+    g.fillStyle = F(a.koerper);
     kasten(g, -s / 2, -s / 2, s, s, r);
-    teileZeichnen(g, o.teile, ['unten', 'oben'], m);
-    g.fillStyle = PALETTE.nacht;
+    g.fillStyle = F(a.augeFarbe);
     const ab = Math.max(4, Math.round(s * 0.2));
     const ah = Math.max(8, Math.round(s * 0.55));
     const ax = blick > 0 ? s / 2 - ab - Math.max(2, s * 0.08) : -s / 2 + Math.max(2, s * 0.08);
-    if (!teileZeichnen(g, o.teile, ['auge'], m)) kasten(g, ax, -ah / 2, ab, ah, Math.min(3, ab / 2));
-    teileZeichnen(g, o.teile, ['kopf'], m);
+    kasten(g, ax, -ah / 2, ab, ah, Math.min(3, ab / 2));
+    kopfOben(g, a, s, blick);
     g.restore();
     return;
   }
 
   // Seite / vorne: Fußpunkt (0,0), Körper von y = -s bis 0
-  g.scale(o.sb ?? 1, o.sh ?? 1);
-  g.fillStyle = PALETTE.spieler;
+  g.fillStyle = F(a.koerper);
   kasten(g, -s / 2, -s, s, s, r);
-  teileZeichnen(g, o.teile, ['unten', 'oben'], m);
-  g.fillStyle = PALETTE.nacht;
-  if (!teileZeichnen(g, o.teile, ['auge'], m)) {
-    for (const a of augenMasse(s, ansicht, blick)) auge(g, a.x, a.y, a.b, a.h, stimmung, blinzeln, a.blick);
+  if (a.hose === 'hose') {
+    // Hose: unteres Drittel; von vorne mit Spalt zwischen den Beinen
+    const hh = Math.max(6, Math.round(s * 0.34));
+    g.fillStyle = F(a.hoseFarbe);
+    g.save();
+    g.beginPath();
+    g.roundRect(-s / 2, -s, s, s, r);
+    g.clip();
+    g.fillRect(-s / 2, -hh, s, hh);
+    g.restore();
+    if (ansicht === 'vorne' && s >= 20) {
+      g.fillStyle = F(a.koerper);
+      kasten(g, -2, -Math.round(hh * 0.55), 4, Math.round(hh * 0.55) + 1, 1);
+    }
   }
-  teileZeichnen(g, o.teile, ['kopf'], m);
+  const augen = augenMasse(s, ansicht, blick);
+  const halb = Math.floor(s / 2 - augenRand(s));
+  if (a.auge === 'visier') {
+    // Visier: ein breiter Balken (vorne über beide Augen, von der Seite etwas breiter), bleibt im Körper
+    const e = augen[0];
+    const ab = ansicht === 'seite' ? Math.max(e.b, Math.min(Math.round(s * 0.4), halb)) : Math.max(4, 2 * halb);
+    const ax = ansicht === 'seite' ? (blick > 0 ? Math.min(e.x, halb - ab) : Math.max(e.x - (ab - e.b), -halb)) : -halb;
+    auge(g, a, ax, e.y, ab, e.h, stimmung === 'aergert' ? 'normal' : stimmung, blinzeln, blick);
+  } else for (const e of augen) auge(g, a, e.x, e.y, e.b, e.h, stimmung, blinzeln, e.blick);
+  kopfZeichnen(g, a, s, ansicht, blick);
   g.restore();
 }
 

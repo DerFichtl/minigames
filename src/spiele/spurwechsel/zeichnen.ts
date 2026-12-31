@@ -1,7 +1,8 @@
 import type { Grafik } from '../../kern/buehne';
 import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { kasten, muenze } from '../../kern/formen';
-import { type Stimmung, FigurBewegung, zeichneFigur } from '../../kern/figur';
+import { FigurBewegung } from '../../kern/figur';
+import { type AutoFigur, goKart } from './autos';
 import { PALETTE } from '../../kern/palette';
 import {
   SPERRE_B,
@@ -34,19 +35,13 @@ export function ansichtSchritt(a: Ansicht, dt: number): void {
   a.zeit += dt;
 }
 
-/** Wagen von oben, Mitte (0, 0), fährt nach rechts: offenes helles Auto, die Spielfigur sitzt drin */
-export function wagen(g: Grafik, figur?: { stimmung?: Stimmung; blinzeln?: number }): void {
-  g.fillStyle = PALETTE.nacht;
-  for (const rx of [-18, 6]) {
-    kasten(g, rx, -WAGEN_H / 2 - 4, 12, 8, 3);
-    kasten(g, rx, WAGEN_H / 2 - 4, 12, 8, 3);
-  }
-  g.fillStyle = PALETTE.hell;
-  kasten(g, -WAGEN_B / 2, -WAGEN_H / 2, WAGEN_B, WAGEN_H, 8);
-  // offener Innenraum, etwas hinter der Mitte
-  g.fillStyle = PALETTE.nacht;
-  kasten(g, -16, -11, 24, 22, 6);
-  zeichneFigur(g, { x: -4, y: 0, groesse: 16, ansicht: 'oben', blick: 1, ...figur });
+/**
+ * Wagen von oben, Mitte (0, 0), fährt nach rechts: der Go-Kart aus den drei Entwürfen (autos.ts).
+ * Gewählt, weil die Figur darin offen und groß sitzt, die freistehenden Räder ihn sofort als Fahrzeug zeigen und
+ * die schmale Form sich klar von den eckigen Sperren abhebt. Farbe aus dem Schrank.
+ */
+export function wagen(g: Grafik, figur?: AutoFigur): void {
+  goKart(g, figur);
 }
 
 function sperre(g: Grafik, x: number, y: number): void {

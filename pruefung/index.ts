@@ -57,6 +57,10 @@ const ansichten: Ansicht[] = [
   { name: 'map', query: '?karte', vorbereiten: (p) => schritte(p, 40) },
   { name: 'map-alle', query: '?frei=alle', vorbereiten: (p) => schritte(p, 40) },
   { name: 'map-geld', query: '?muenzen=30&xp=160', vorbereiten: (p) => schritte(p, 40) },
+  // Figur: Teile-Bogen, Auto-Entwürfe, Schrank
+  { name: 'varianten', query: '?varianten', vorbereiten: (p) => schritte(p, 10) },
+  { name: 'autos', query: '?autos', vorbereiten: (p) => schritte(p, 10) },
+  { name: 'schrank', query: '?schrank', vorbereiten: (p) => schritte(p, 40) },
   ...SPIELE.flatMap((s): Ansicht[] => [
     { name: `${s.id}-titel`, query: `?spiel=${s.id}&auto=demo`, vorbereiten: (p) => schritte(p, 10) },
     {

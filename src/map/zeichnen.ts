@@ -1,3 +1,4 @@
+import { SCHRANK, schrankSymbol } from '../schrank/symbol';
 import type { Grafik } from '../kern/buehne';
 import { easing, type Effekte, klemmen, mischen } from '../kern/effekte';
 import { kasten, kreis, muenze, stern } from '../kern/formen';
@@ -245,10 +246,10 @@ export function zeichnen(
   dekoZeichnen(g, dekoFuer(orte));
   weg(g, orte);
   // „Level N“ nur am nächsten gesperrten Ort, weitere zeigen nur das Schloss
-  const naechster = alleFrei ? -1 : orte.findIndex((o) => !stand.frei.includes(o.id));
+  const naechster = alleFrei ? -1 : orte.findIndex((o) => o.id !== SCHRANK && !stand.frei.includes(o.id));
 
   orte.forEach((o, i) => {
-    const frei = alleFrei || stand.frei.includes(o.id);
+    const frei = alleFrei || stand.frei.includes(o.id) || o.id === SCHRANK;
     const f = freischaltbar(stand, o.preis);
     const x = o.x + a.wackeln[i].wert * 6;
     const y = o.y;
@@ -272,7 +273,13 @@ export function zeichnen(
 
     // Symbol des Spiels, gesperrt gedimmt
     const sp = spiele.get(o.id);
-    if (sp) {
+    if (o.id === SCHRANK) {
+      g.save();
+      g.translate(x, y);
+      g.scale(SYMBOL_SKALA, SYMBOL_SKALA);
+      schrankSymbol(g);
+      g.restore();
+    } else if (sp) {
       g.save();
       g.translate(x, y);
       if (frei) {
@@ -294,7 +301,9 @@ export function zeichnen(
       g.fillStyle = PALETTE.tiefe;
       kasten(g, x - 30, uy - 10, 60, 20, 10);
     }
-    if (frei) {
+    if (o.id === SCHRANK) {
+      // Schrank: keine Sterne, dafür Kleiderbügel-Symbol genügt
+    } else if (frei) {
       const st = stand.spiele[o.id]?.sterne ?? 0;
       for (let k = 0; k < 3; k++) {
         g.fillStyle = k < st ? PALETTE.gold : PALETTE.linie;

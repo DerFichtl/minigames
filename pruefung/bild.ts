@@ -1,4 +1,4 @@
-import { FARBEN, rgb } from '../src/kern/palette';
+import { FARBEN, FIGUR_FARBEN, figurRgb, rgb } from '../src/kern/palette';
 
 /**
  * Bildprüfung (Konzept 10.3): Jedes Pixel muss eine Palettenfarbe sein oder eine Mischung zweier Palettenfarben
@@ -8,7 +8,10 @@ import { FARBEN, rgb } from '../src/kern/palette';
 export const TOLERANZ = 4;
 
 type V = [number, number, number];
-const P: V[] = FARBEN.map((f) => rgb(f));
+// Palette plus die zwei Figur-Töne (Violett, Orange); dass diese nur bei der Figur vorkommen, prüft die Code-Regel
+const P: V[] = [...FARBEN.map((f) => rgb(f)), ...FIGUR_FARBEN.map((f) => figurRgb(f))].filter(
+  (v, i, alle) => alle.findIndex((w) => w[0] === v[0] && w[1] === v[1] && w[2] === v[2]) === i,
+);
 
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

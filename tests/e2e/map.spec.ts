@@ -33,7 +33,7 @@ async function bisDa(page: Page): Promise<void> {
   await bis(page, (i) => (i as unknown as MapInfo)?.ziel === -1 && (i as unknown as MapInfo)?.flug === 0, 400, 5);
 }
 
-test('Map ist die Startseite: zwei offene Orte, Figur am ersten, keine Fehler', async ({ page }) => {
+test('Map ist die Startseite: zwei offene Spiele plus Schrank, Figur am ersten, keine Fehler', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await leeren(page);
   await oeffnen(page, '/', '?standbild');
@@ -41,7 +41,7 @@ test('Map ist die Startseite: zwei offene Orte, Figur am ersten, keine Fehler', 
   const i = await mi(page);
   expect(i.szene).toBe('map');
   expect(i.figur.id).toBe('stapeln');
-  expect(i.orte.filter((o) => o.status === 'offen').map((o) => o.id)).toEqual(['stapeln', 'stopp']);
+  expect(i.orte.filter((o) => o.status === 'offen').map((o) => o.id)).toEqual(['stapeln', 'stopp', 'schrank']);
   expect(i.orte.length).toBeGreaterThanOrEqual(10);
   expect(ort(i, 'schnelltaste').status).toBe('zuWenigMuenzen');
   expect(ort(i, 'fangmich').status).toBe('levelZuNiedrig');
@@ -107,7 +107,7 @@ test('Map mit Tastatur freischalten: ?muenzen und ?xp, Münzen fliegen, Ort offe
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.frei).toContain('schnelltaste');
   expect(gespeichert.muenzen).toBe(7);
-  expect(gespeichert.version).toBe(2);
+  expect(gespeichert.version).toBe(3);
   await page.keyboard.press('Space');
   await Promise.all([page.waitForURL(/spiel=schnelltaste/), schritte(page, 60)]);
   expect(fehler).toEqual([]);

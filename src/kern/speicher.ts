@@ -1,7 +1,12 @@
+import { type Aussehen, lesbar, STANDARD_AUSSEHEN } from './figur';
+
 /** Speicherstand im Browser (Konzept Abschnitt 8), Schlüssel minigames.v1, mit Version und Umbau-Funktion. */
 export const SCHLUESSEL = 'minigames.v1';
-/** Version 2 (31.12.2026): dazu `map.ort` = Ort der Figur auf der Map. */
-export const VERSION = 2;
+/**
+ * Version 2 (31.12.2026): dazu `map.ort` = Ort der Figur auf der Map.
+ * Version 3 (31.12.2026): dazu `figur` = angezogenes Aussehen und gekaufte Teile/Farben (Schrank).
+ */
+export const VERSION = 3;
 /** Die ersten zwei Spiele sind von Anfang an offen. */
 export const START_FREI = ['stapeln', 'stopp'];
 
@@ -11,8 +16,14 @@ export interface SpielStand {
   runden: number;
 }
 
+/** Schrank: was die Figur trägt und was gekauft ist (Kennungen wie „kopf:kappe“, „auge:visier“, „hose:hose“, „farbe:violett“) */
+export interface FigurStand {
+  angezogen: Aussehen;
+  gekauft: string[];
+}
+
 export interface Stand {
-  version: 2;
+  version: 3;
   muenzen: number;
   xp: number;
   frei: string[];
@@ -20,10 +31,20 @@ export interface Stand {
   einstellungen: { ton: boolean };
   /** Map: an welchem Ort (Spiel-id) die Figur steht; null = am ersten */
   map: { ort: string | null };
+  figur: FigurStand;
 }
 
 export function neuerStand(): Stand {
-  return { version: 2, muenzen: 0, xp: 0, frei: [...START_FREI], spiele: {}, einstellungen: { ton: true }, map: { ort: null } };
+  return {
+    version: 3,
+    muenzen: 0,
+    xp: 0,
+    frei: [...START_FREI],
+    spiele: {},
+    einstellungen: { ton: true },
+    map: { ort: null },
+    figur: { angezogen: { ...STANDARD_AUSSEHEN }, gekauft: [] },
+  };
 }
 
 const zahl = (v: unknown, ersatz = 0): number =>
@@ -57,6 +78,12 @@ export function umbauen(roh: unknown): Stand {
   // Version 1 → 2: Map-Ort kam dazu (fehlt in v1, bleibt dann null)
   const map = r.map as Record<string, unknown> | undefined;
   if (version >= 2 && map && typeof map.ort === 'string') s.map.ort = map.ort;
+  // Version 2 → 3: Schrank kam dazu (fehlt in v2: Standard-Aussehen, nichts gekauft); Aussehen immer lesbar machen
+  const figur = r.figur as Record<string, unknown> | undefined;
+  if (version >= 3 && figur && typeof figur === 'object') {
+    if (figur.angezogen && typeof figur.angezogen === 'object') s.figur.angezogen = lesbar(figur.angezogen as Partial<Aussehen>);
+    if (Array.isArray(figur.gekauft)) s.figur.gekauft = [...new Set(figur.gekauft.filter((x): x is string => typeof x === 'string'))];
+  }
   return s;
 }
 

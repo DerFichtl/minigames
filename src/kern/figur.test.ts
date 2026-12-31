@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { attrappe } from '../../pruefung/lauf';
-import { FigurBewegung, TEILE, zeichneBewegteFigur, zeichneFigur } from './figur';
+import { FIGUR_FARBEN, figurHelligkeit } from './palette';
+import {
+  AUGEN,
+  FigurBewegung,
+  HOSEN,
+  KOEPFE,
+  KOERPER_FARBEN,
+  lesbar,
+  setzeAussehen,
+  aktuellesAussehen,
+  STANDARD_AUSSEHEN,
+  zeichneBewegteFigur,
+  zeichneFigur,
+} from './figur';
 import { DT } from './schleife';
 
 describe('Spielfigur: Zeichnen', () => {
@@ -12,18 +25,36 @@ describe('Spielfigur: Zeichnen', () => {
           for (const blick of [1, -1] as const)
             for (const blinzeln of [0, 0.5, 1]) expect(() => zeichneFigur(g, { x: 100, y: 100, ansicht, stimmung, groesse, blick, blinzeln })).not.toThrow();
   });
-  it('Teile: unbekannte Kennung wird ignoriert, bekannte wird gezeichnet (später nur Daten)', () => {
+  it('alle Teile und Farben in allen Ansichten zeichnen ohne Fehler', () => {
     const g = attrappe();
-    let aufgerufen = 0;
-    TEILE.kopf.test = () => {
-      aufgerufen++;
-    };
-    zeichneFigur(g, { x: 0, y: 0, teile: { kopf: 'gibtsnicht', auge: 'keine' } });
-    expect(aufgerufen).toBe(0);
-    zeichneFigur(g, { x: 0, y: 0, teile: { kopf: 'test' } });
-    zeichneFigur(g, { x: 0, y: 0, ansicht: 'oben', teile: { kopf: 'test' } });
-    expect(aufgerufen).toBe(2);
-    delete TEILE.kopf.test;
+    for (const kopf of KOEPFE)
+      for (const auge of AUGEN)
+        for (const hose of HOSEN)
+          for (const ansicht of ['seite', 'vorne', 'oben'] as const)
+            for (const stimmung of ['normal', 'freut', 'aergert'] as const)
+              for (const groesse of [14, 28, 60])
+                expect(() =>
+                  zeichneFigur(g, { x: 50, y: 50, groesse, ansicht, stimmung, aussehen: { kopf, auge, hose, koerper: 'violett', kopfFarbe: 'gold' } }),
+                ).not.toThrow();
+  });
+  it('Lesbarkeit: Auge hebt sich immer vom Körper ab, Hose und Kopf nie in Körperfarbe, Körper nie Nacht', () => {
+    for (const koerper of FIGUR_FARBEN)
+      for (const augeFarbe of FIGUR_FARBEN)
+        for (const hoseFarbe of FIGUR_FARBEN) {
+          const a = lesbar({ koerper, augeFarbe, hoseFarbe, kopfFarbe: koerper, hose: 'hose', kopf: 'kappe' });
+          expect(KOERPER_FARBEN).toContain(a.koerper);
+          expect(Math.abs(figurHelligkeit(a.augeFarbe) - figurHelligkeit(a.koerper))).toBeGreaterThanOrEqual(0.3);
+          expect(a.hoseFarbe).not.toBe(a.koerper);
+          expect(a.kopfFarbe).not.toBe(a.koerper);
+        }
+    expect(lesbar({})).toEqual(STANDARD_AUSSEHEN);
+    expect(lesbar({ kopf: 'muetze' as never, auge: 'xx' as never })).toMatchObject({ kopf: 'keine', auge: 'rund' });
+  });
+  it('das gesetzte Aussehen gilt überall, eigenes Aussehen (Schrank-Vorschau) nur für den einen Aufruf', () => {
+    setzeAussehen({ kopf: 'krone', koerper: 'orange' });
+    expect(aktuellesAussehen()).toMatchObject({ kopf: 'krone', koerper: 'orange' });
+    setzeAussehen(STANDARD_AUSSEHEN);
+    expect(aktuellesAussehen()).toEqual(STANDARD_AUSSEHEN);
   });
 });
 

@@ -40,6 +40,9 @@ export function codeRegeln(wurzel: string, spiele: MiniSpiel[]): Befund[] {
       melde(/#[0-9a-fA-F]{3,8}\b/, 'Farbwert außerhalb von palette.ts');
       melde(/\b(rgba?|hsla?)\s*\(/, 'Farbwert außerhalb von palette.ts');
     }
+    // Figur-Farben (Violett, Orange …) nur für Figur und Schrank
+    const figurErlaubt = rel === 'src/kern/palette.ts' || rel === 'src/kern/figur.ts' || rel.startsWith('src/schrank/') || rel === 'src/muster/figurbogen.ts';
+    if (!figurErlaubt) melde(/\b(FIGUR_PALETTE|figurRgb|figurHelligkeit)\b/, 'Figur-Farben außerhalb von Figur/Schrank');
     if (rel !== 'src/kern/huelle.ts') {
       melde(/\b(fillText|strokeText)\s*\(|\.font\s*=/, 'Schrift außerhalb der Hülle');
     }

@@ -4,7 +4,8 @@
  */
 import type { Eingabe } from '../kern/eingabe';
 import { freischaltbar, type Freischaltbar, type Preis, type Stand } from '../kern/speicher';
-import { PLAETZE, PREISE } from './orte';
+import { SCHRANK } from '../schrank/symbol';
+import { PLAETZE, PREISE, SCHRANK_PREIS } from './orte';
 
 export interface Ort {
   id: string;
@@ -32,6 +33,13 @@ export function orteFuer(ids: string[], preise: Preis[] = PREISE): Ort[] {
     const vor = orte[orte.length - 1];
     if (vor) s += Math.hypot(platz.x - vor.x, platz.y - vor.y);
     orte.push({ id: p.id, x: platz.x, y: platz.y, preis: p, s });
+  }
+  // Schrank immer am Ende des Weges (wenn ein Platz frei ist)
+  const platz = PLAETZE[orte.length];
+  if (platz && orte.length) {
+    const vor = orte[orte.length - 1];
+    s += Math.hypot(platz.x - vor.x, platz.y - vor.y);
+    orte.push({ id: SCHRANK, x: platz.x, y: platz.y, preis: SCHRANK_PREIS, s });
   }
   return orte;
 }
@@ -126,7 +134,7 @@ export function nachbarInRichtung(orte: Ort[], i: number, rx: number, ry: number
 
 /** Was passiert bei Aktion an einem Ort */
 export function aktionAm(stand: Stand, o: Ort, i: number, alleFrei = false): Ereignis {
-  if (alleFrei) return { art: 'oeffnen', id: o.id, ort: i };
+  if (alleFrei || o.id === SCHRANK) return { art: 'oeffnen', id: o.id, ort: i };
   const f = freischaltbar(stand, o.preis);
   if (f === 'offen') return { art: 'oeffnen', id: o.id, ort: i };
   if (f === 'ja') return { art: 'freischalten', id: o.id, ort: i };

@@ -1,3 +1,4 @@
+import { STANDARD_AUSSEHEN } from './figur';
 import { describe, expect, it } from 'vitest';
 import {
   freischaltbar,
@@ -24,14 +25,23 @@ function ablage(start: Record<string, string> = {}) {
 describe('Speicherstand', () => {
   it('neuer Stand wie im Konzept', () => {
     expect(neuerStand()).toEqual({
-      version: 2,
+      version: 3,
       muenzen: 0,
       xp: 0,
       frei: ['stapeln', 'stopp'],
       spiele: {},
       einstellungen: { ton: true },
       map: { ort: null },
+      figur: { angezogen: STANDARD_AUSSEHEN, gekauft: [] },
     });
+  });
+  it('Version 2 → 3: Schrank kommt dazu; Aussehen wird lesbar gemacht, Gekauftes gefiltert', () => {
+    const v2 = umbauen({ version: 2, muenzen: 3, map: { ort: 'stopp' } });
+    expect(v2).toMatchObject({ version: 3, muenzen: 3, map: { ort: 'stopp' }, figur: { angezogen: STANDARD_AUSSEHEN, gekauft: [] } });
+    const v3 = umbauen({ version: 3, figur: { angezogen: { koerper: 'violett', augeFarbe: 'violett', kopf: 'kappe' }, gekauft: ['kopf:kappe', 5, 'kopf:kappe'] } });
+    expect(v3.figur.angezogen).toMatchObject({ koerper: 'violett', kopf: 'kappe' });
+    expect(v3.figur.angezogen.augeFarbe).not.toBe('violett');
+    expect(v3.figur.gekauft).toEqual(['kopf:kappe']);
   });
   it('speichern und laden unter minigames.v1', () => {
     const a = ablage();
@@ -62,11 +72,11 @@ describe('Speicherstand', () => {
   });
   it('Stand ohne Versionsnummer wird übernommen, Stand aus der Zukunft nicht', () => {
     expect(umbauen({ muenzen: 4 }).muenzen).toBe(4);
-    expect(umbauen({ version: 3, muenzen: 4 })).toEqual(neuerStand());
+    expect(umbauen({ version: 4, muenzen: 4 })).toEqual(neuerStand());
   });
   it('Version 1 → 2: Stand bleibt, Map-Ort kommt dazu; Version 2 behält den Ort', () => {
     const v1 = umbauen({ version: 1, muenzen: 7, xp: 40, frei: ['stapeln', 'stopp', 'merken'], spiele: {}, einstellungen: { ton: true } });
-    expect(v1).toMatchObject({ version: 2, muenzen: 7, xp: 40, map: { ort: null } });
+    expect(v1).toMatchObject({ version: 3, muenzen: 7, xp: 40, map: { ort: null }, figur: { gekauft: [] } });
     expect(v1.frei).toContain('merken');
     expect(umbauen({ version: 2, map: { ort: 'stopp' } }).map.ort).toBe('stopp');
     expect(umbauen({ version: 2, map: { ort: 5 } }).map.ort).toBeNull();
