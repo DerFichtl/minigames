@@ -49,7 +49,7 @@ test('Stapeln mit Tastatur bis zum Rundenende, Speicherstand wird geschrieben', 
   expect(i.rundenDauer).toBeGreaterThan(10);
   expect(i.rundenDauer).toBeLessThan(60);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
-  expect(gespeichert.version).toBe(1);
+  expect(gespeichert.version).toBe(2);
   expect(gespeichert.spiele.stapeln.runden).toBe(1);
   expect(gespeichert.xp).toBe(5 + 5 * i.sterne);
   expect(fehler).toEqual([]);
@@ -95,7 +95,7 @@ test('Musterszene und Auswahl laden ohne Fehler', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?muster');
   await page.waitForTimeout(1500);
-  await oeffnen(page, '/', '');
+  await oeffnen(page, '/', '?auswahl');
   await page.keyboard.press('Enter');
   await page.waitForURL(/spiel=stapeln/);
   expect(fehler).toEqual([]);

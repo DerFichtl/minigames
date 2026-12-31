@@ -7,11 +7,12 @@ import { DT, starteSchleife } from './kern/schleife';
 import { startwertAus } from './kern/zufall';
 import { Muster } from './muster/muster';
 import { Auswahl } from './auswahl';
+import { Karte } from './map';
 import { spielMitId, SPIELE } from './spiele';
 
 /**
- * Eine Seite für alles: ?spiel=stapeln startet ein Spiel, ?muster die Musterszene, ohne Parameter die Auswahl
- * (Platzhalter, bis die Map kommt).
+ * Eine Seite für alles: ?spiel=stapeln startet ein Spiel, ?muster die Musterszene, ohne Parameter die Map,
+ * ?auswahl die alte Liste (für Tests). Map-Testhilfen: ?frei=alle, ?muenzen=N, ?xp=N.
  * Für Tests und Prüfbilder: ?seed=123, ?effekte=aus, ?standbild (keine Schleife, Schritte über window.__mg),
  * ?auto=demo|zufall (Spieler ersetzt die Eingabe), ?leer (Speicherstand nicht lesen/schreiben).
  */
@@ -49,8 +50,17 @@ async function start(): Promise<void> {
   const buehne = neueBuehne(app, standbild);
   const sammler = new EingabeSammler();
   const basis = import.meta.env.BASE_URL;
+  // Testhilfen, die beim Wechsel zwischen Map und Spiel mitgehen
+  const mit = ['frei', 'leer', 'effekte']
+    .filter((k) => p.has(k))
+    .map((k) => (p.get(k) ? `${k}=${encodeURIComponent(p.get(k)!)}` : k));
   const geheZu = (q: string) => {
-    location.href = `${basis}${q}`;
+    const teile = [q.replace(/^\?/, ''), ...mit].filter(Boolean);
+    location.href = `${basis}${teile.length ? `?${teile.join('&')}` : ''}`;
+  };
+  const zahlParam = (k: string): number | null => {
+    const v = p.get(k);
+    return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
   };
 
   let szene: Szene;
@@ -66,8 +76,25 @@ async function start(): Promise<void> {
       zurMap: () => geheZu(''),
       autospiel: auto === 'demo' || auto === 'zufall' ? auto : null,
     });
-  } else {
+  } else if (p.has('auswahl')) {
     szene = new Auswahl(SPIELE, (id) => geheZu(id === 'muster' ? '?muster' : `?spiel=${id}`));
+  } else {
+    szene = new Karte(SPIELE, {
+      effekte,
+      startwert,
+      ablage,
+      los: (id) => geheZu(`?spiel=${id}`),
+      alleFrei: p.get('frei') === 'alle',
+      muenzen: zahlParam('muenzen'),
+      xp: zahlParam('xp'),
+    });
+    // ?muenzen/?xp nur einmal anwenden (sonst setzt jedes Neuladen den Stand zurück)
+    if (p.has('muenzen') || p.has('xp')) {
+      p.delete('muenzen');
+      p.delete('xp');
+      const q = p.toString();
+      history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}`);
+    }
   }
 
   eingabeVerbinden(sammler, buehne.leinwand, () => buehne.abbildung, () => szene.fokusVerloren?.());

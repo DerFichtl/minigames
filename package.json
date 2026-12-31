@@ -10,7 +10,8 @@
     "e2e": "playwright test --trace off",
     "typen": "tsc",
     "pruefung": "tsx pruefung/index.ts",
-    "bilder": "tsx pruefung/bilder.ts"
+    "bilder": "tsx pruefung/bilder.ts",
+    "bilder:map": "tsx pruefung/map-bilder.ts"
   },
   "author": "",
   "license": "ISC",

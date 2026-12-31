@@ -1,6 +1,7 @@
 /** Speicherstand im Browser (Konzept Abschnitt 8), Schlüssel minigames.v1, mit Version und Umbau-Funktion. */
 export const SCHLUESSEL = 'minigames.v1';
-export const VERSION = 1;
+/** Version 2 (31.12.2026): dazu `map.ort` = Ort der Figur auf der Map. */
+export const VERSION = 2;
 /** Die ersten zwei Spiele sind von Anfang an offen. */
 export const START_FREI = ['stapeln', 'stopp'];
 
@@ -11,16 +12,18 @@ export interface SpielStand {
 }
 
 export interface Stand {
-  version: 1;
+  version: 2;
   muenzen: number;
   xp: number;
   frei: string[];
   spiele: Record<string, SpielStand>;
   einstellungen: { ton: boolean };
+  /** Map: an welchem Ort (Spiel-id) die Figur steht; null = am ersten */
+  map: { ort: string | null };
 }
 
 export function neuerStand(): Stand {
-  return { version: 1, muenzen: 0, xp: 0, frei: [...START_FREI], spiele: {}, einstellungen: { ton: true } };
+  return { version: 2, muenzen: 0, xp: 0, frei: [...START_FREI], spiele: {}, einstellungen: { ton: true }, map: { ort: null } };
 }
 
 const zahl = (v: unknown, ersatz = 0): number =>
@@ -51,6 +54,9 @@ export function umbauen(roh: unknown): Stand {
   }
   const ein = r.einstellungen as Record<string, unknown> | undefined;
   if (ein && typeof ein.ton === 'boolean') s.einstellungen.ton = ein.ton;
+  // Version 1 → 2: Map-Ort kam dazu (fehlt in v1, bleibt dann null)
+  const map = r.map as Record<string, unknown> | undefined;
+  if (version >= 2 && map && typeof map.ort === 'string') s.map.ort = map.ort;
   return s;
 }
 

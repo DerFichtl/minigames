@@ -1,0 +1,43 @@
+/**
+ * Orte auf der Map: Reihenfolge, Preise und Mindest-Level (Entscheidung Projektleitung 31.12.2026).
+ * Hier ändern, wenn die Wirtschaft zu langsam oder zu schnell ist. Ein Ort erscheint nur, wenn es sein Spiel gibt.
+ */
+import type { Preis } from '../kern/speicher';
+
+export const PREISE: Preis[] = [
+  { id: 'stapeln', preis: 0, minLevel: 1 },
+  { id: 'stopp', preis: 0, minLevel: 1 },
+  { id: 'schnelltaste', preis: 3, minLevel: 1 },
+  { id: 'fangmich', preis: 4, minLevel: 2 },
+  { id: 'klickjagd', preis: 5, minLevel: 2 },
+  { id: 'springen', preis: 6, minLevel: 3 },
+  { id: 'spurwechsel', preis: 7, minLevel: 3 },
+  { id: 'ausweichen', preis: 8, minLevel: 4 },
+  { id: 'auffangen', preis: 9, minLevel: 4 },
+  { id: 'merken', preis: 10, minLevel: 5 },
+  { id: 'farbwort', preis: 11, minLevel: 5 },
+  { id: 'luecken', preis: 12, minLevel: 6 },
+  { id: 'anders', preis: 13, minLevel: 6 },
+  { id: 'schloss', preis: 14, minLevel: 7 },
+];
+
+/**
+ * Plätze auf der Insel (Bühne 640 × 360, oben 50 px für die Leiste), als Schlange in drei Reihen.
+ * Der n-te sichtbare Ort bekommt den n-ten Platz, damit der Weg auch mit weniger Spielen geschlossen bleibt.
+ */
+export const PLAETZE: { x: number; y: number }[] = [
+  { x: 90, y: 100 },
+  { x: 200, y: 90 },
+  { x: 310, y: 100 },
+  { x: 420, y: 90 },
+  { x: 540, y: 100 },
+  { x: 550, y: 210 },
+  { x: 440, y: 200 },
+  { x: 330, y: 210 },
+  { x: 220, y: 200 },
+  { x: 100, y: 210 },
+  { x: 110, y: 300 },
+  { x: 230, y: 300 },
+  { x: 350, y: 300 },
+  { x: 470, y: 300 },
+];

@@ -24,12 +24,13 @@ function ablage(start: Record<string, string> = {}) {
 describe('Speicherstand', () => {
   it('neuer Stand wie im Konzept', () => {
     expect(neuerStand()).toEqual({
-      version: 1,
+      version: 2,
       muenzen: 0,
       xp: 0,
       frei: ['stapeln', 'stopp'],
       spiele: {},
       einstellungen: { ton: true },
+      map: { ort: null },
     });
   });
   it('speichern und laden unter minigames.v1', () => {
@@ -61,7 +62,14 @@ describe('Speicherstand', () => {
   });
   it('Stand ohne Versionsnummer wird übernommen, Stand aus der Zukunft nicht', () => {
     expect(umbauen({ muenzen: 4 }).muenzen).toBe(4);
-    expect(umbauen({ version: 2, muenzen: 4 })).toEqual(neuerStand());
+    expect(umbauen({ version: 3, muenzen: 4 })).toEqual(neuerStand());
+  });
+  it('Version 1 → 2: Stand bleibt, Map-Ort kommt dazu; Version 2 behält den Ort', () => {
+    const v1 = umbauen({ version: 1, muenzen: 7, xp: 40, frei: ['stapeln', 'stopp', 'merken'], spiele: {}, einstellungen: { ton: true } });
+    expect(v1).toMatchObject({ version: 2, muenzen: 7, xp: 40, map: { ort: null } });
+    expect(v1.frei).toContain('merken');
+    expect(umbauen({ version: 2, map: { ort: 'stopp' } }).map.ort).toBe('stopp');
+    expect(umbauen({ version: 2, map: { ort: 5 } }).map.ort).toBeNull();
   });
   it('ohne Ablage (gesperrt) geht nichts kaputt', () => {
     expect(laden(null)).toEqual(neuerStand());

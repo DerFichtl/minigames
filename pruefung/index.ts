@@ -52,6 +52,10 @@ interface Ansicht {
 
 const ansichten: Ansicht[] = [
   { name: 'muster', query: '?muster', vorbereiten: (p) => schritte(p, 50) },
+  // Map: neu (nur 2 offen), alles offen, genug Münzen und Level (Orte leuchten gold)
+  { name: 'map', query: '?karte', vorbereiten: (p) => schritte(p, 40) },
+  { name: 'map-alle', query: '?frei=alle', vorbereiten: (p) => schritte(p, 40) },
+  { name: 'map-geld', query: '?muenzen=30&xp=160', vorbereiten: (p) => schritte(p, 40) },
   ...SPIELE.flatMap((s): Ansicht[] => [
     { name: `${s.id}-titel`, query: `?spiel=${s.id}&auto=demo`, vorbereiten: (p) => schritte(p, 10) },
     {
