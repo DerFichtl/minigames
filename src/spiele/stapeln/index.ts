@@ -1,6 +1,6 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
 import { DT } from '../../kern/schleife';
-import { BLOCK_H, BLOECKE, neuerZustand, schritt, STERNE, vorhersage, WAGEN_MAX, WAGEN_MIN } from './logik';
+import { BLOCK_H, BLOECKE, MUENZEN, neuerZustand, schritt, STERNE, vorhersage, WAGEN_MAX, WAGEN_MIN } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const stapeln: MiniSpiel = {
@@ -9,6 +9,7 @@ export const stapeln: MiniSpiel = {
   regel: 'Lass die Blöcke auf den fahrenden Wagen fallen.',
   eingaben: ['aktion'],
   sterne: STERNE,
+  muenzen: MUENZEN,
   steuerung: 'Leertaste oder Klick: fallen lassen',
   symbol,
   neu(k): Runde {
@@ -38,6 +39,8 @@ export const stapeln: MiniSpiel = {
               fx.wackler(1);
               fx.popup(x.x, x.y - BLOCK_H - 16, x.perfekt ? 'stern' : 'plus', x.perfekt ? 'gold' : 'hell');
               if (x.perfekt) {
+                // perfekte Landung bringt eine Münze (höchstens MUENZEN je Runde)
+                if (z.perfekt <= MUENZEN) k.muenze(x.x, x.y - BLOCK_H - 30);
                 fx.welle(x.x, x.y - BLOCK_H / 2, 'gold', 70);
                 fx.blitz('gold', 0.08);
                 k.ton.spielen('perfekt');

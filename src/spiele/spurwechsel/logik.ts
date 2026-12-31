@@ -2,12 +2,13 @@
  * Spurwechsel – reine Spielregeln, ohne Zeichnen (testbar mit Vitest). Altes game9.
  * Ein Wagen fährt (von oben gesehen) nach rechts auf einer Straße mit 3 Spuren. Von rechts kommen Reihen mit Sperren
  * (1 oder 2 Spuren belegt, nie alle). Hoch/Runter wechselt die Spur, mit der Maus klickt man die Spur an.
- * Jede Reihe ohne Unfall = 1 Punkt, jede Münze = 1 Punkt. Feste Strecke (~30 s), keine Leben.
+ * Jede Reihe ohne Unfall = 1 Punkt, jede Münze = 1 Punkt (und zählt für die Währung). Feste Strecke (~30 s), keine Leben.
  */
 import type { Zufall } from '../../kern/zufall';
 
 export const REIHEN = 24;
-export const MUENZEN = 12;
+/** Münzen je Runde (zählen auch für die Währung, höchstens 6) */
+export const MUENZEN = 6;
 export const SPUREN = 3;
 export const SPUR_Y = [120, 190, 260] as const;
 export const SPUR_H = 70;
@@ -67,7 +68,7 @@ export function tempoBei(strecke: number, laenge: number): number {
   return TEMPO_START + (TEMPO_ENDE - TEMPO_START) * t;
 }
 
-/** 24 Reihen; die ersten drei mit nur einer Sperre; genau 12 Münzen in freien Spuren */
+/** 24 Reihen; die ersten drei mit nur einer Sperre; genau 6 Münzen in freien Spuren */
 export function neueStrecke(zufall: Quelle): { reihen: Reihe[]; laenge: number } {
   const reihen: Reihe[] = [];
   let x = START;
@@ -198,7 +199,7 @@ export function schritt(z: Zustand, dt: number, richtung: number, ziel: Spur | n
 }
 
 /**
- * Sterne-Schwellen: Reihe ohne Unfall +1 (24), Münze +1 (12), höchstens 36.
- * 14 = gut die Hälfte, 24 = alle Reihen oder fast alle mit Münzen, 32 = fast alles.
+ * Sterne-Schwellen: Reihe ohne Unfall +1 (24), Münze +1 (6), höchstens 30.
+ * 12 = die Hälfte, 21 = wenige Unfälle, 27 = fast alles.
  */
-export const STERNE: [number, number, number] = [14, 24, 32];
+export const STERNE: [number, number, number] = [12, 21, 27];

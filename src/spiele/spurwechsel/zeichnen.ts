@@ -1,9 +1,8 @@
 import type { Grafik } from '../../kern/buehne';
-import { Feder, klemmen, type Effekte } from '../../kern/effekte';
+import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { kasten, muenze } from '../../kern/formen';
 import { PALETTE } from '../../kern/palette';
 import {
-  MUENZE_R,
   SPERRE_B,
   SPERRE_H,
   SPUR_H,
@@ -90,7 +89,6 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   }
 
   // Reihen: Sperren und Münzen
-  const dreh = Math.abs(Math.cos(a.zeit * 4));
   for (const r of z.reihen) {
     const rx = r.x - s;
     if (rx > 700 || rx < -60) continue;
@@ -99,16 +97,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
       fx.leuchten(g, rx + SPERRE_B / 2, SPUR_Y[i], 40, 'gefahr', 0.35);
       sperre(g, rx, SPUR_Y[i]);
     });
-    if (r.muenze !== null && !r.muenzeGeholt) {
-      const mx = rx + SPERRE_B / 2;
-      const my = SPUR_Y[r.muenze];
-      fx.leuchten(g, mx, my, 30, 'gold', 0.5);
-      g.save();
-      g.translate(mx, my);
-      g.scale(0.35 + 0.65 * dreh, 1);
-      muenze(g, 0, 0, MUENZE_R, PALETTE.gold, PALETTE.tiefe);
-      g.restore();
-    }
+    if (r.muenze !== null && !r.muenzeGeholt) spielMuenze(g, rx + SPERRE_B / 2, SPUR_Y[r.muenze], a.zeit, fx.an);
   }
 
   // Wagen: neigt sich beim Spurwechsel, halb durchsichtig solange geschützt

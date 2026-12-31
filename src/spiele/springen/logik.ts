@@ -3,6 +3,7 @@
  * Der Läufer rennt eine feste Strecke. Von rechts kommen Blöcke und Löcher im Boden.
  * Aktion = Sprung; kurz tippen = kleiner Sprung, halten = großer Bogen. Jedes sauber überwundene Hindernis = 1 Punkt.
  * Keine Leben: Ein Treffer oder ein Sturz kostet nur diesen Punkt (und kurz die Kontrolle), die Runde läuft immer bis ins Ziel.
+ * Über 6 Hindernissen schwebt hoch oben eine Münze: nur ein großer Sprung holt sie (Währung, keine Punkte).
  */
 import type { Zufall } from '../../kern/zufall';
 
@@ -26,6 +27,11 @@ export const SCHUTZ = 1.2;
 export const START = 520;
 export const ZIEL_ABSTAND = 520;
 
+/** Münzen je Runde, Höhe ihrer Mitte über dem Boden (nur ein großer Sprung reicht hin) */
+export const MUENZEN = 6;
+export const MUENZ_HOEHE = 108;
+export const MUENZ_R = 12;
+
 export type Art = 'klein' | 'hoch' | 'lang' | 'loch' | 'grossesLoch';
 export const MASSE: Record<Art, { b: number; h: number }> = {
   klein: { b: 30, h: 30 },
@@ -42,6 +48,8 @@ export interface Hindernis {
   b: number;
   h: number;
   ergebnis: 'frei' | 'getroffen' | null;
+  /** Münze über der Mitte: 'da', 'geholt' oder keine */
+  muenze: 'da' | 'geholt' | null;
 }
 
 export type Phase = 'laeuft' | 'ziel';
@@ -74,6 +82,7 @@ export type Ereignis =
   | { art: 'treffer'; h: Hindernis }
   | { art: 'sturz'; h: Hindernis }
   | { art: 'zurueck' }
+  | { art: 'muenze'; x: number; hoehe: number }
   | { art: 'ziel'; punkte: number };
 
 export function tempoBei(strecke: number, laenge: number): number {
@@ -91,10 +100,12 @@ export function neueStrecke(zufall: Pick<Zufall, 'bereich' | 'wahl'>): { hindern
     // die ersten drei sind leicht
     const art = i < 3 ? (['klein', 'loch', 'klein'] as Art[])[i] : zufall.wahl(arten);
     const m = MASSE[art];
-    liste.push({ art, x, b: m.b, h: m.h, ergebnis: null });
+    liste.push({ art, x, b: m.b, h: m.h, ergebnis: null, muenze: null });
     const v = tempoBei(x, grob);
     x += m.b + v * zufall.bereich(0.85, 1.2);
   }
+  // Münzen über 6 Hindernissen ab dem vierten, gleichmäßig verteilt (je eines aus 3er-Gruppen)
+  for (let i = 0; i < MUENZEN; i++) liste[Math.floor(3 + i * 3 + zufall.bereich(0, 2.99))].muenze = 'da';
   return { hindernisse: liste, laenge: x + ZIEL_ABSTAND };
 }
 
@@ -208,6 +219,19 @@ export function schritt(z: Zustand, dt: number, druck: boolean, gehalten: boolea
           z.schutz = SCHUTZ;
           ev.push({ art: 'treffer', h });
         }
+      }
+    }
+  }
+
+  // Münzen: Rechteck des Läufers gegen den Kreis der Münze (grob als Quadrat)
+  if (z.sturz <= 0) {
+    const m = laeuferWelt(z);
+    for (const h of z.hindernisse) {
+      if (h.muenze !== 'da') continue;
+      const mx = h.x + h.b / 2;
+      if (Math.abs(mx - m) < LAEUFER / 2 + MUENZ_R && z.y + LAEUFER > MUENZ_HOEHE - MUENZ_R && z.y < MUENZ_HOEHE + MUENZ_R) {
+        h.muenze = 'geholt';
+        ev.push({ art: 'muenze', x: mx, hoehe: MUENZ_HOEHE });
       }
     }
   }

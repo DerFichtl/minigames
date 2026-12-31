@@ -63,10 +63,11 @@ export const PLAENE: Record<string, BildPlan> = {
   springen: {
     alt: 'game13-spiel.png',
     altName: 'game13',
-    // Läufer im Sprung über einem Loch, nach ein paar Punkten (Staub vom Absprung noch zu sehen)
-    moment: (j) =>
-      (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 6) && (j as { spiel?: { ueberLoch?: boolean } })?.spiel?.ueberLoch === true,
-    nach: Number(process.env.NACH ?? 0),
+    // Münze hoch über einem Hindernis geholt (fliegt zum Zähler), Läufer noch in der Luft
+    moment: (j, v) =>
+      ((j as { gesammelt?: number })?.gesammelt ?? 0) > ((v as { gesammelt?: number })?.gesammelt ?? 0) &&
+      ((j as { gesammelt?: number })?.gesammelt ?? 0) >= Number(process.env.AB_MUENZEN ?? 2),
+    nach: Number(process.env.NACH ?? 7),
   },
   ausweichen: {
     alt: 'game11-spiel.png',

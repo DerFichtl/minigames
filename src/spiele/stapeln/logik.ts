@@ -5,6 +5,8 @@
  */
 
 export const BLOECKE = 10;
+/** perfekte Landungen bringen je eine Münze, höchstens so viele je Runde */
+export const MUENZEN = 6;
 export const BLOCK_B = 40;
 export const BLOCK_H = 20;
 export const WAGEN_B = 120;

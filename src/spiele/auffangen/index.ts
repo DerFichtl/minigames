@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { BALKEN_Y, BODEN_Y, KUGELN, neuerZustand, schritt, STERNE } from './logik';
+import { BALKEN_Y, BODEN_Y, GOLD, KUGELN, neuerZustand, schritt, STERNE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const auffangen: MiniSpiel = {
@@ -8,6 +8,7 @@ export const auffangen: MiniSpiel = {
   regel: 'Fang alle Kugeln mit dem Balken auf.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  muenzen: GOLD,
   steuerung: '← → oder A/D · Maus bewegen',
   symbol,
   neu(k): Runde {
@@ -31,7 +32,7 @@ export const auffangen: MiniSpiel = {
               fx.popup(x.x, BALKEN_Y - 30, x.gold ? 'stern' : 'plus', x.gold ? 'gold' : 'hell');
               if (x.gold) {
                 fx.blitz('gold', 0.07);
-                k.ton.spielen('muenze', 1 + z.gefangen * 0.02);
+                k.muenze(x.x, BALKEN_Y - 10);
               } else k.ton.spielen('treffer', 1 + z.gefangen * 0.03);
               break;
             }

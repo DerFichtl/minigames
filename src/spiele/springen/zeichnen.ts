@@ -1,8 +1,8 @@
 import type { Grafik } from '../../kern/buehne';
-import { Feder, klemmen, type Effekte } from '../../kern/effekte';
+import { Feder, klemmen, spielMuenze, type Effekte } from '../../kern/effekte';
 import { dreieck, kasten } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
-import { BODEN_Y, LAEUFER, LAEUFER_X, ZIEL_ABSTAND, type Zustand } from './logik';
+import { BODEN_Y, LAEUFER, LAEUFER_X, MUENZ_HOEHE, ZIEL_ABSTAND, type Zustand } from './logik';
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -88,6 +88,13 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     fx.leuchten(g, hx + h.b / 2, BODEN_Y - h.h / 2, 30 + h.b / 2, 'gefahr', 0.35);
     g.fillStyle = PALETTE.gefahr;
     kasten(g, hx, BODEN_Y - h.h, h.b, h.h, 4);
+  }
+
+  // Münzen hoch über den Hindernissen
+  for (const h of z.hindernisse) {
+    if (h.muenze !== 'da') continue;
+    const mx = h.x + h.b / 2 - s;
+    if (mx > -30 && mx < 670) spielMuenze(g, mx, BODEN_Y - MUENZ_HOEHE, z.zeit, fx.an);
   }
 
   // Läufer

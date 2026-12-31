@@ -478,6 +478,7 @@ export class Huelle {
       fortschritt: this.runde.anzeige().fortschritt ?? null,
       sterne: this.abrechnung?.sterne ?? null,
       rundenDauer: this.rundenDauer,
+      gesammelt: this.gesammelt,
       stand: this.stand,
       spiel: this.runde.info?.() ?? null,
     };

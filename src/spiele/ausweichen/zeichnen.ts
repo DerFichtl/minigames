@@ -1,5 +1,5 @@
 import type { Grafik } from '../../kern/buehne';
-import { Feder, type Effekte } from '../../kern/effekte';
+import { Feder, spielMuenze, type Effekte } from '../../kern/effekte';
 import { kasten } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
 import { BODEN_Y, SPIELER, SPIELER_Y, SPUR_B, SPUREN, type Zustand } from './logik';
@@ -75,6 +75,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   g.beginPath();
   g.rect(0, SPUR_O + 4, 640, BODEN_Y - SPUR_O - 4);
   g.clip();
+  for (const m of z.muenzen) spielMuenze(g, SPUREN[m.spur], m.y, z.zeit, fx.an);
   for (const s of z.steine) {
     if (s.warten > 0 || s.y > 900) continue;
     const x = SPUREN[s.spur];

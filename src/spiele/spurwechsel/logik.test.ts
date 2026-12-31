@@ -33,7 +33,7 @@ function fahren(z: Zustand, sek: number, eingaben: Record<number, { r?: number; 
 }
 
 describe('Spurwechsel: Regeln', () => {
-  it('Strecke: 24 Reihen, nie alle Spuren belegt, genau 12 Münzen in freien Spuren, etwa 30 s', () => {
+  it('Strecke: 24 Reihen, nie alle Spuren belegt, genau 6 Münzen in freien Spuren, etwa 30 s', () => {
     for (let n = 1; n < 60; n++) {
       const { reihen, laenge } = neueStrecke(neuerZufall(n));
       expect(reihen).toHaveLength(REIHEN);
@@ -116,8 +116,8 @@ describe('Spurwechsel: Regeln', () => {
 });
 
 describe('Spurwechsel: Sterne', () => {
-  it('Schwellen 14 / 24 / 32, höchstens 36', () => {
-    expect(STERNE).toEqual([14, 24, 32]);
+  it('Schwellen 12 / 21 / 27, höchstens 30', () => {
+    expect(STERNE).toEqual([12, 21, 27]);
     expect(sterneFuer(REIHEN, STERNE)).toBe(2);
     expect(sterneFuer(REIHEN + MUENZEN, STERNE)).toBe(3);
   });

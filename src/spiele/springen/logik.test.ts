@@ -8,6 +8,7 @@ import {
   HINDERNISSE,
   KAPPEN,
   LAEUFER,
+  MUENZEN,
   laeuferWelt,
   MASSE,
   neueStrecke,
@@ -23,7 +24,7 @@ import {
 function mitHindernis(art: Hindernis['art'], abstand = 120): Zustand {
   const z = neuerZustand(neuerZufall(1));
   const m = MASSE[art];
-  z.hindernisse = [{ art, x: laeuferWelt(z) + LAEUFER / 2 + abstand, b: m.b, h: m.h, ergebnis: null }];
+  z.hindernisse = [{ art, x: laeuferWelt(z) + LAEUFER / 2 + abstand, b: m.b, h: m.h, ergebnis: null, muenze: null }];
   return z;
 }
 function laufen(z: Zustand, sek: number, druckBei: number | null = null, halten = sek): Ereignis[] {
@@ -131,7 +132,7 @@ describe('Springen: Regeln', () => {
 
   it('nach einem Treffer: geschützt, aber das nächste Hindernis zählt nicht als Punkt', () => {
     const z = mitHindernis('klein');
-    z.hindernisse.push({ art: 'klein', x: z.hindernisse[0].x + 60, b: 30, h: 30, ergebnis: null });
+    z.hindernisse.push({ art: 'klein', x: z.hindernisse[0].x + 60, b: 30, h: 30, ergebnis: null, muenze: null });
     laufen(z, 1.5);
     expect(z.fehl).toBe(1);
     expect(z.punkte).toBe(0);
@@ -151,6 +152,29 @@ describe('Springen: Regeln', () => {
     expect(t).toBeLessThan(40);
     expect(z.frei + z.hindernisse.filter((h) => h.ergebnis === 'getroffen').length).toBe(HINDERNISSE);
     expect(schritt(z, DT, true, true)).toEqual([]);
+  });
+});
+
+describe('Springen: Münzen', () => {
+  it('6 Münzen je Strecke, nie über den ersten drei Hindernissen', () => {
+    for (let n = 1; n < 40; n++) {
+      const { hindernisse } = neueStrecke(neuerZufall(n));
+      expect(hindernisse.filter((h) => h.muenze === 'da')).toHaveLength(MUENZEN);
+      expect(hindernisse.slice(0, 3).some((h) => h.muenze)).toBe(false);
+    }
+  });
+  it('großer Sprung holt die Münze, kleiner nicht; Punkte bleiben gleich', () => {
+    const gross = mitHindernis('klein');
+    gross.hindernisse[0].muenze = 'da';
+    const ev = laufen(gross, 1.5, absprungFuer(gross));
+    expect(ev.filter((e) => e.art === 'muenze')).toHaveLength(1);
+    expect(gross.hindernisse[0].muenze).toBe('geholt');
+    expect(gross.punkte).toBe(1);
+    const klein = mitHindernis('klein');
+    klein.hindernisse[0].muenze = 'da';
+    const ev2 = laufen(klein, 1.5, absprungFuer(klein) + 0.05, 0.05);
+    expect(ev2.some((e) => e.art === 'muenze')).toBe(false);
+    expect(klein.hindernisse[0].muenze).toBe('da');
   });
 });
 

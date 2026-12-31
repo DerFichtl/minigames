@@ -1,5 +1,5 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
-import { BODEN_Y, DAUER, neuerZustand, schritt, SPIELER, SPIELER_Y, SPUREN, STEIN, STERNE } from './logik';
+import { BODEN_Y, DAUER, MUENZEN, neuerZustand, schritt, SPIELER, SPIELER_Y, SPUREN, STEIN, STERNE } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const ausweichen: MiniSpiel = {
@@ -8,6 +8,7 @@ export const ausweichen: MiniSpiel = {
   regel: 'Weich den fallenden Steinen aus.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  muenzen: MUENZEN,
   steuerung: '← → oder A/D · Spur anklicken',
   symbol,
   neu(k): Runde {
@@ -30,6 +31,10 @@ export const ausweichen: MiniSpiel = {
             case 'vorbei':
               a.aufblitzen[x.spur] = 0.4;
               fx.staub(SPUREN[x.spur], BODEN_Y - 4, ['gefahr', 'hell'], { anzahl: 5, tempo: 110, streuung: 0.9 });
+              break;
+            case 'muenze':
+              a.feder.stoss(1.5);
+              k.muenze(SPUREN[x.spur], x.y);
               break;
             case 'treffer':
               fx.splitter(SPUREN[x.spur], SPIELER_Y, ['gefahr', 'spieler'], { anzahl: 16, tempo: 260, streuung: Math.PI });
@@ -59,7 +64,13 @@ export const ausweichen: MiniSpiel = {
         if (demoSchlaf > 0) return false;
         const gefahr = (s: number, sicht: number) =>
           z.steine.some((st) => st.spur === s && !st.gezaehlt && st.warten <= 0 && st.y + STEIN / 2 > SPIELER_Y - sicht && st.y - STEIN / 2 < SPIELER_Y + SPIELER);
-        if (!gefahr(z.spur, 150)) return false;
+        if (!gefahr(z.spur, 150)) {
+          // keine Gefahr: zu einer Münze wechseln, wenn der Weg frei ist
+          const m = z.muenzen.find((x) => x.spur !== z.spur && x.y > SPIELER_Y - 220 && x.y < SPIELER_Y);
+          if (!m) return false;
+          const d = Math.sign(m.spur - z.spur);
+          return gefahr(z.spur + d, 60) ? false : { richtungNeu: { x: d, y: 0 } };
+        }
         if (r.chance(0.04)) {
           demoSchlaf = 0.5;
           return false;
@@ -76,6 +87,8 @@ export const ausweichen: MiniSpiel = {
           steine: z.steine.filter((s) => !s.gezaehlt && s.warten <= 0).map((s) => ({ spur: s.spur, y: s.y })),
           treffer: z.treffer,
           vorbei: z.vorbei,
+          geholt: z.geholt,
+          muenzen: z.muenzen.map((m) => ({ spur: m.spur, y: m.y })),
           zeit: z.zeit,
         };
       },

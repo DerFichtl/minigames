@@ -1,6 +1,6 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
 import { DT } from '../../kern/schleife';
-import { BODEN_Y, HINDERNISSE, LAEUFER, LAEUFER_X, laeuferWelt, neuerZustand, schritt, STERNE, type Zustand } from './logik';
+import { BODEN_Y, HINDERNISSE, LAEUFER, LAEUFER_X, laeuferWelt, MUENZEN, neuerZustand, schritt, STERNE, type Zustand } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 /** Demo: wann ein guter Spieler springt und wie lange er hält (Blick auf das nächste Hindernis) */
@@ -22,6 +22,7 @@ export const springen: MiniSpiel = {
   regel: 'Spring über Blöcke und Löcher, halten springt höher.',
   eingaben: ['aktion'],
   sterne: STERNE,
+  muenzen: MUENZEN,
   steuerung: 'Leertaste oder Klick · halten = höher',
   symbol,
   neu(k): Runde {
@@ -71,6 +72,9 @@ export const springen: MiniSpiel = {
             case 'zurueck':
               fx.welle(LAEUFER_X, BODEN_Y - LAEUFER / 2, 'spieler', 40, 0.3);
               a.feder.stoss(2);
+              break;
+            case 'muenze':
+              k.muenze(x.x - z.strecke, BODEN_Y - x.hoehe);
               break;
             case 'ziel':
               fx.konfetti(LAEUFER_X + 60, BODEN_Y - 80, ['gold', 'spieler', 'gut', 'hell']);

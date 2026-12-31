@@ -2,6 +2,7 @@
  * Ausweichen – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Steine fallen in drei Spuren. Der Spieler wechselt mit Links/Rechts (oder Klick auf eine Spur) und weicht aus.
  * Jeder Stein, der vorbeifällt, +1; ein Treffer −2. Runde: 30 Sekunden, das Tempo steigt.
+ * Ab und zu fällt eine Münze in einer Spur, die beim Ankommen frei ist: wer hinwechselt, sammelt sie (nur Währung, keine Punkte).
  */
 import type { Eingabe } from '../../kern/eingabe';
 import type { Zufall } from '../../kern/zufall';
@@ -23,6 +24,10 @@ export const TEMPO = [200, 420] as const;
 export const ABSTAND = [0.95, 0.42] as const;
 /** ab diesem Anteil der Runde fallen manchmal zwei Steine gleichzeitig */
 export const DOPPEL_AB = 0.35;
+/** Münzen je Runde und wann sie fallen (s) */
+export const MUENZEN = 6;
+export const MUENZ_ZEITEN = [3.5, 8, 12.5, 17, 21.5, 25.5] as const;
+export const MUENZE_GROESSE = 24;
 /** nach einem Treffer kurz unverwundbar */
 export const SCHUTZ = 0.6;
 
@@ -36,8 +41,19 @@ export interface Stein {
   gezaehlt: boolean;
 }
 
+export interface Muenze {
+  spur: number;
+  /** Mitte */
+  y: number;
+  tempo: number;
+  geholt: boolean;
+}
+
 export interface Zustand {
   phase: 'spiel' | 'fertig';
+  muenzen: Muenze[];
+  muenzenGeworfen: number;
+  geholt: number;
   zeit: number;
   spur: number;
   steine: Stein[];
@@ -53,6 +69,7 @@ export type Ereignis =
   | { art: 'warnung'; spur: number }
   | { art: 'vorbei'; spur: number }
   | { art: 'treffer'; spur: number; y: number }
+  | { art: 'muenze'; spur: number; y: number }
   | { art: 'ende'; punkte: number };
 
 export type Ein = Pick<Eingabe, 'aktion' | 'klick' | 'zeiger' | 'richtungNeu'>;
@@ -82,7 +99,7 @@ function belegt(z: Zustand, spur: number, t: number, tempo: number): boolean {
 }
 
 export function neuerZustand(): Zustand {
-  return { phase: 'spiel', zeit: 0, spur: 1, steine: [], bisWurf: 0.8, schutz: 0, vorbei: 0, treffer: 0, punkte: 0 };
+  return { phase: 'spiel', muenzen: [], muenzenGeworfen: 0, geholt: 0, zeit: 0, spur: 1, steine: [], bisWurf: 0.8, schutz: 0, vorbei: 0, treffer: 0, punkte: 0 };
 }
 
 export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
@@ -150,6 +167,27 @@ export function schritt(z: Zustand, dt: number, e: Ein, r: Zufall): Ereignis[] {
     }
   }
   z.steine = z.steine.filter((s) => s.y < BODEN_Y + STEIN);
+
+  // Münzen: zur festen Zeit in einer Spur, die beim Ankommen frei ist (lieber nicht die eigene: Risiko gegen Belohnung)
+  if (z.muenzenGeworfen < MUENZEN && z.zeit >= MUENZ_ZEITEN[z.muenzenGeworfen]) {
+    z.muenzenGeworfen++;
+    const tempo = mischen(TEMPO, anteil) * 0.85;
+    const t = (SPIELER_Y - MUENZE_GROESSE / 2 - START_Y) / tempo;
+    const frei = [0, 1, 2].filter((sp) => !belegt(z, sp, t, tempo));
+    const andere = frei.filter((sp) => sp !== z.spur);
+    const wahl = andere.length ? andere : frei;
+    if (wahl.length) z.muenzen.push({ spur: wahl[r.ganz(0, wahl.length - 1)], y: START_Y, tempo, geholt: false });
+  }
+  for (const m of z.muenzen) {
+    if (m.geholt) continue;
+    m.y += m.tempo * dt;
+    if (m.spur === z.spur && m.y + MUENZE_GROESSE / 2 > oben && m.y - MUENZE_GROESSE / 2 < unten) {
+      m.geholt = true;
+      z.geholt++;
+      ev.push({ art: 'muenze', spur: m.spur, y: m.y });
+    }
+  }
+  z.muenzen = z.muenzen.filter((m) => !m.geholt && m.y < BODEN_Y + MUENZE_GROESSE);
 
   if (z.zeit >= DAUER) {
     z.phase = 'fertig';

@@ -1,5 +1,6 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
 import {
+  MUENZEN,
   neuerZustand,
   REIHEN,
   schritt,
@@ -32,6 +33,7 @@ export const spurwechsel: MiniSpiel = {
   regel: 'Wechsle die Spur, weich den Sperren aus und sammle Münzen.',
   eingaben: ['richtung', 'zeiger'],
   sterne: STERNE,
+  muenzen: MUENZEN,
   steuerung: '↑ ↓ oder W/S · Spur anklicken',
   symbol,
   neu(k): Runde {
@@ -58,10 +60,7 @@ export const spurwechsel: MiniSpiel = {
               fx.wackler(1);
               break;
             case 'muenze':
-              fx.funken(x.x, x.y, ['gold', 'hell'], { anzahl: 10, tempo: 220 });
-              fx.welle(x.x, x.y, 'gold', 40, 0.3);
-              fx.popup(x.x, x.y - 24, 'plus', 'gold');
-              k.ton.spielen('muenze');
+              k.muenze(x.x, x.y);
               break;
             case 'unfall':
               fx.splitter(x.x, x.y, ['gefahr', 'hell'], { anzahl: 16, tempo: 260 });

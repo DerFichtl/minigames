@@ -74,11 +74,15 @@ test('Spurwechsel nur mit der Tastatur (Pfeile und W/S): Ziel, Speicherstand, �
   await bis(page, (i) => i?.phase === 'ende', 600, 10);
   const i = await lesen(page);
   expect(i.phase).toBe('ende');
-  expect(i.punkte).toBeGreaterThanOrEqual(30);
+  expect(i.punkte).toBeGreaterThanOrEqual(26);
   expect(i.rundenDauer).toBeGreaterThan(20);
   expect(i.rundenDauer).toBeLessThan(40);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.spiele.spurwechsel.runden).toBe(1);
+  // eingesammelte Münzen zählen für die Währung: Sterne-Münzen (+5 beim ersten Mal 3 Sterne) + gesammelt
+  const gesammelt = (i as unknown as { gesammelt: number }).gesammelt;
+  expect(gesammelt).toBeGreaterThanOrEqual(4);
+  expect(gespeichert.muenzen).toBe(i.sterne + (i.sterne === 3 ? 5 : 0) + gesammelt);
   await schritte(page, 60);
   await page.keyboard.press('Enter');
   await schritte(page, 50);
@@ -101,7 +105,7 @@ test('Spurwechsel nur mit der Maus: Spur anklicken, Ziel, „Nochmal“', async 
   await bis(page, (i) => i?.phase === 'ende', 600, 10);
   const i = await lesen(page);
   expect(i.phase).toBe('ende');
-  expect(i.punkte).toBeGreaterThanOrEqual(30);
+  expect(i.punkte).toBeGreaterThanOrEqual(26);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
   await schritte(page, 50);

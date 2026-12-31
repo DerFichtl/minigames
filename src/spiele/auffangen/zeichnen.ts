@@ -1,6 +1,6 @@
 import type { Grafik } from '../../kern/buehne';
-import { easing, Feder, type Effekte } from '../../kern/effekte';
-import { kasten, kreis, muenze } from '../../kern/formen';
+import { easing, Feder, MUENZE_R, spielMuenze, type Effekte } from '../../kern/effekte';
+import { kasten, kreis } from '../../kern/formen';
 import { farbe, PALETTE } from '../../kern/palette';
 import { BALKEN_B, BALKEN_H, BALKEN_Y, BODEN_Y, KUGEL_R, START_Y, type Zustand } from './logik';
 
@@ -24,8 +24,9 @@ export function ansichtSchritt(a: Ansicht, z: Zustand, dt: number): void {
   a.neigung += (Math.max(-1, Math.min(1, v / 900)) * 0.08 - a.neigung) * (1 - Math.pow(0.001, dt));
 }
 
-function kugel(g: Grafik, x: number, y: number, gold: boolean, s = 1): void {
-  if (gold) muenze(g, x, y, KUGEL_R * s, PALETTE.gold, PALETTE.tiefe);
+function kugel(g: Grafik, x: number, y: number, gold: boolean, s = 1, zeit = 0): void {
+  // goldene Kugeln sind Münzen (sehen aus wie überall, zählen für die Währung)
+  if (gold) spielMuenze(g, x, y, zeit, false, MUENZE_R * s);
   else {
     g.fillStyle = PALETTE.gut;
     kreis(g, x, y, KUGEL_R * s);
@@ -49,7 +50,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
       kasten(g, k.x - 5, k.y - KUGEL_R - k.tempo * 0.1, 10, k.tempo * 0.1, 5);
     }
     fx.leuchten(g, k.x, k.y, 36, k.gold ? 'gold' : 'gut', 0.55);
-    kugel(g, k.x, k.y, k.gold, s);
+    kugel(g, k.x, k.y, k.gold, s, k.y / 120);
   }
 
   // Schatten der untersten Kugel auf dem Boden: zeigt, wo sie landet
