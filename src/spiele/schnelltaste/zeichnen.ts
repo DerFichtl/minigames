@@ -2,7 +2,7 @@ import type { Grafik } from '../../kern/buehne';
 import { easing, Feder, klemmen, type Effekte } from '../../kern/effekte';
 import { kasten, kreis } from '../../kern/formen';
 import { type Farbe, PALETTE } from '../../kern/palette';
-import { type Art, FELDER, MITTE, PFEILE, restZeit, type Richtung, RICHTUNGEN, type Zustand } from './logik';
+import { type Art, FELDER, MITTE, restZeit, type Richtung, RICHTUNGEN, type Zustand } from './logik';
 
 /** Was nur fürs Aussehen zählt, getrennt von den Regeln. */
 export interface Ansicht {
@@ -68,7 +68,7 @@ export function pfeil(g: Grafik, r: Richtung, groesse: number): void {
 
 export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   const letztes = z.ergebnisse[z.ergebnisse.length - 1];
-  const imErgebnis = z.phase === 'ergebnis' || z.phase === 'fertig';
+  const imErgebnis = z.phase === 'ergebnis';
 
   // Vier Felder (für die Maus, leuchten auch bei Tasten auf)
   for (const r of RICHTUNGEN) {
@@ -106,12 +106,12 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     g.stroke();
   }
 
-  const richtung = z.folge[Math.min(z.nr, PFEILE - 1)];
+  const richtung = z.folge[z.nr];
   if (z.phase === 'zeigt' || (imErgebnis && letztes && letztes.art !== 'fehlstart')) {
     const f: Farbe = z.phase === 'zeigt' ? 'hell' : artFarbe(letztes.art);
     // Erscheinen sehr schnell (0,06 s), damit die Reaktionszeit fair bleibt
     const t = z.phase === 'zeigt' ? klemmen(z.phaseZeit / 0.06, 0, 1) : 1;
-    const weg = z.phase === 'ergebnis' ? easing.rein(klemmen((z.phaseZeit - 0.3) / 0.3, 0, 1)) : z.phase === 'fertig' ? 1 : 0;
+    const weg = z.phase === 'ergebnis' ? easing.rein(klemmen((z.phaseZeit - 0.3) / 0.3, 0, 1)) : 0;
     const s = (0.7 + 0.3 * t) * (1 - weg) * (1 + a.pfeilFeder.wert * 0.4);
     if (s > 0.01) {
       fx.leuchten(g, x, y, 70, f === 'hell' ? 'spieler' : f, 0.55);
@@ -133,16 +133,21 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     if (s > 0.01) kasten(g, x - 24 * s, y - 6 * s, 48 * s, 12 * s, 6 * s);
   }
 
-  // Verlauf oben rechts: ein Kästchen je Pfeil, Farbe = wie schnell (gold, grün, hell, rot)
+  // Verlauf oben rechts: die letzten VERLAUF Pfeile, Farbe = wie schnell (gold, grün, hell, rot); rechts der aktuelle
   const b = 10;
   const abstand = 6;
-  const x0 = 640 - 24 - PFEILE * (b + abstand) + abstand;
-  for (let i = 0; i < PFEILE; i++) {
+  const x0 = 640 - 24 - VERLAUF * (b + abstand) + abstand;
+  const start = Math.max(0, z.nr + 1 - VERLAUF);
+  for (let k = 0; k < VERLAUF; k++) {
+    const i = start + k;
     const e = z.ergebnisse[i];
     g.fillStyle = PALETTE[e ? artFarbe(e.art) : i === z.nr && z.phase === 'zeigt' ? 'spieler' : 'linie'];
-    kasten(g, x0 + i * (b + abstand), 25, b, b, 2);
+    kasten(g, x0 + k * (b + abstand), 25, b, b, 2);
   }
 }
+
+/** so viele Pfeile zeigt der Verlauf oben rechts */
+const VERLAUF = 10;
 
 /** Symbol für Titel-Tafel und Map: Pfeil nach rechts in der Scheibe, darunter die vier Felder angedeutet (etwa 80 × 80) */
 export function symbol(g: Grafik): void {

@@ -70,20 +70,14 @@ export const schnelltaste: MiniSpiel = {
                 } else k.ton.spielen('treffer', r.art === 'gut' ? 1.15 : 1);
                 fx.wackler(1);
               } else {
+                // falsch, zu spät oder Fehlstart: ein Leben weg (Ton, Wackeln, Zuschauer macht die Hülle)
                 fx.splitter(MITTE.x, MITTE.y, 'gefahr', { anzahl: 14, tempo: 240 });
-                fx.welle(MITTE.x, MITTE.y, 'gefahr', 60, 0.35);
                 fx.popup(MITTE.x, MITTE.y - 70, 'minus', 'gefahr');
-                fx.wackler(2);
-                k.zuschauer?.aergern();
-                k.ton.spielen('fehler');
+                k.leben.verlieren(MITTE.x, MITTE.y);
               }
               demoReaktion = k.zufall.bereich(0.3, 0.6);
               break;
             }
-            case 'ende':
-              if (z.ergebnisse.every((r) => r.art === 'schnell')) fx.konfetti(MITTE.x, MITTE.y, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
-              break;
           }
         }
       },

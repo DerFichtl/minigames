@@ -6,7 +6,6 @@
 export const NOCH_ALT = new Set<string>([
   'stapeln',
   'stopp',
-  'schnelltaste',
   'fangmich',
   'klickjagd',
   'springen',

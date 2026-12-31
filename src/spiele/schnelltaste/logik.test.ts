@@ -2,16 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import { neuerZufall } from '../../kern/zufall';
+import { ENDE_PAUSE, Leben } from '../../kern/leben';
 import {
-  ERGEBNIS_DAUER,
+  WARTEN_MAX,
   type Ereignis,
   feldAn,
   FELDER,
   GUT,
+  istFehler,
   NACHLAUF,
-  neueFolge,
+  START_SPERRE,
+  naechsterPfeil,
   neuerZustand,
-  PFEILE,
   punkteFuer,
   type Richtung,
   RICHTUNGEN,
@@ -19,8 +21,9 @@ import {
   SCHNELL,
   schritt,
   STERNE,
-  WARTEN_MAX,
   ZEIT_MAX,
+  ZEIT_MIN,
+  zeitFuer,
   type Zustand,
 } from './logik';
 
@@ -42,13 +45,12 @@ function antworten(z: Zustand, zeit: number, richtig = true): Ereignis[] {
 const ergebnis = (ev: Ereignis[]) => ev.find((e) => e.art === 'ergebnis') as Extract<Ereignis, { art: 'ergebnis' }>;
 
 describe('Schnelltaste: Regeln', () => {
-  it('Folge: 10 Pfeile, jede Richtung mindestens zweimal, nie dreimal gleich hintereinander', () => {
-    for (let n = 1; n < 200; n++) {
-      const f = neueFolge(neuerZufall(n));
-      expect(f).toHaveLength(PFEILE);
-      for (const r of RICHTUNGEN) expect(f.filter((x) => x === r).length).toBeGreaterThanOrEqual(2);
-      expect(f.some((r, i) => i >= 2 && r === f[i - 1] && r === f[i - 2])).toBe(false);
-    }
+  it('Pfeile: alle vier Richtungen kommen vor, nie dreimal gleich hintereinander', () => {
+    const r = neuerZufall(3);
+    const f: Richtung[] = [];
+    for (let i = 0; i < 400; i++) f.push(naechsterPfeil(f, r));
+    for (const x of RICHTUNGEN) expect(f.filter((y) => y === x).length).toBeGreaterThan(60);
+    expect(f.some((x, i) => i >= 2 && x === f[i - 1] && x === f[i - 2])).toBe(false);
   });
 
   it('Pfeil erscheint erst nach der Wartezeit', () => {
@@ -61,7 +63,7 @@ describe('Schnelltaste: Regeln', () => {
       t += DT;
     }
     expect(t).toBeGreaterThanOrEqual(z.wartezeit - DT);
-    expect(t).toBeLessThanOrEqual(WARTEN_MAX + DT);
+    expect(t).toBeLessThanOrEqual(START_SPERRE + WARTEN_MAX + DT);
   });
 
   it('Punkte nach Reaktionszeit: 3 / 2 / 1', () => {
@@ -85,8 +87,10 @@ describe('Schnelltaste: Regeln', () => {
     expect(z.punkte).toBe(0);
   });
 
-  it('Fehlstart: Drücken vor dem Pfeil kostet diesen Pfeil', () => {
+  it('Fehlstart: Drücken vor dem Pfeil kostet diesen Pfeil; in der ersten Sekunde zählt Drücken nicht', () => {
     const z = neuerZustand(zufall);
+    for (let i = 0; i < Math.round((START_SPERRE - 0.1) / DT); i++) s(z, 1);
+    expect(z.phase).toBe('warten');
     for (let i = 0; i < Math.round((NACHLAUF + 0.05) / DT); i++) s(z);
     const ev = s(z, 0);
     expect(ergebnis(ev).ergebnis).toMatchObject({ art: 'fehlstart', punkte: 0 });
@@ -101,15 +105,15 @@ describe('Schnelltaste: Regeln', () => {
     expect(ergebnis(ev).ergebnis).toMatchObject({ art: 'zeit', punkte: 0 });
   });
 
-  it('Rundenende nach 10 Pfeilen, danach passiert nichts mehr', () => {
+  it('endlos: nach jedem Pfeil kommt der nächste, die Zeit sinkt bis zum Minimum', () => {
     const z = neuerZustand(zufall);
-    const alle: Ereignis[] = [];
-    for (let i = 0; i < PFEILE; i++) alle.push(...antworten(z, 0.2 + i * 0.1, i !== 3));
-    const ende = alle.filter((e) => e.art === 'ende');
-    expect(ende).toEqual([{ art: 'ende', punkte: z.punkte }]);
-    expect(z.ergebnisse).toHaveLength(PFEILE);
-    expect(z.phase).toBe('fertig');
-    expect(s(z, 0)).toEqual([]);
+    for (let i = 0; i < 30; i++) antworten(z, 0.3);
+    expect(z.ergebnisse).toHaveLength(30);
+    expect(z.phase).toBe('warten');
+    expect(zeitFuer(0)).toBe(ZEIT_MAX);
+    expect(zeitFuer(20)).toBeLessThan(ZEIT_MAX);
+    expect(zeitFuer(1000)).toBe(ZEIT_MIN);
+    expect(istFehler('falsch') && istFehler('zeit') && istFehler('fehlstart') && !istFehler('langsam')).toBe(true);
   });
 
   it('Eingaben: Taste und Feld', () => {
@@ -126,23 +130,46 @@ describe('Schnelltaste: Regeln', () => {
     expect(feldAn(320, 190)).toBeNull();
   });
 
-  it('Runde dauert 10–60 s', () => {
-    const z = neuerZustand(zufall);
-    let t = 0;
-    // langsamster Fall: immer Zeit ablaufen lassen
-    while (z.phase !== 'fertig' && t < 120) {
-      s(z);
-      t += DT;
-    }
-    expect(t).toBeLessThan(10 * (WARTEN_MAX + ZEIT_MAX + ERGEBNIS_DAUER) + 1);
-    expect(t).toBeLessThan(60);
+  it('untätig: drei Mal zu spät, die Leben sind nach 5–20 s weg', () => {
+    const { t, fertig } = lauf(1, 99);
+    expect(fertig).toBe(true);
+    expect(t).toBeGreaterThan(5);
+    expect(t).toBeLessThan(20);
   });
 });
 
+/** Spieler mit fester Reaktionszeit und 3 Leben wie in der Hülle */
+function lauf(seed: number, reaktion: number, grenze = 200): { z: Zustand; t: number; fertig: boolean } {
+  const r = neuerZufall(seed);
+  const z = neuerZustand(r);
+  const leben = new Leben();
+  let t = 0;
+  let endeIn = -1;
+  while (t < grenze) {
+    const wahl = endeIn < 0 && z.phase === 'zeigt' && z.phaseZeit >= reaktion - DT / 2 ? z.folge[z.nr] : null;
+    for (const e of schritt(z, DT, wahl, r)) if (e.art === 'ergebnis' && istFehler(e.ergebnis.art)) leben.verlieren();
+    leben.schritt(DT);
+    t += DT;
+    if (leben.leer && endeIn < 0) endeIn = ENDE_PAUSE;
+    if (endeIn >= 0 && (endeIn -= DT) <= 0) return { z, t, fertig: true };
+  }
+  return { z, t, fertig: false };
+}
+
 describe('Schnelltaste: Sterne', () => {
-  it('Schwellen 10 / 18 / 25', () => {
-    expect(STERNE).toEqual([10, 18, 25]);
-    expect(sterneFuer(PFEILE, STERNE)).toBe(1); // alles richtig, aber langsam
-    expect(sterneFuer(30, STERNE)).toBe(3);
+  it('Schwellen 15 / 50 / 90: schneller Spieler hat 3 Sterne nach 60–90 s, solider 2, langsamer 1', () => {
+    expect(STERNE).toEqual([15, 50, 90]);
+    // 0,4 s: immer 3 Punkte; 3 Sterne erreicht er zwischen 60 und 90 s
+    const schnell = lauf(2, 0.4, 90);
+    expect(sterneFuer(schnell.z.punkte, STERNE)).toBe(3);
+    expect(sterneFuer(lauf(2, 0.4, 60).z.punkte, STERNE)).toBeLessThan(3);
+    // 0,6 s: 2 Punkte, scheitert, sobald die Zeit unter 0,6 s fällt
+    const solide = lauf(2, 0.6);
+    expect(solide.fertig).toBe(true);
+    expect(sterneFuer(solide.z.punkte, STERNE)).toBe(2);
+    // 1,0 s: 1 Punkt, scheitert früh
+    const langsam = lauf(2, 1.0);
+    expect(langsam.fertig).toBe(true);
+    expect(sterneFuer(langsam.z.punkte, STERNE)).toBe(1);
   });
 });

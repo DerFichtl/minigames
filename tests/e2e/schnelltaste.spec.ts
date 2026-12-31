@@ -17,6 +17,7 @@ type Info = {
   punkte: number;
   rundenDauer: number;
   sterne: number;
+  leben: { anzahl: number };
   spiel: { phase: string; richtung: 0 | 1 | 2 | 3 | null; ergebnisse: string[] } | null;
 };
 const lesen = async (page: Page) => (await info(page)) as unknown as Info;
@@ -50,7 +51,7 @@ test('Schnelltaste läuft in Echtzeit: Start, Pfeiltaste zählt', async ({ page 
   expect(fehler).toEqual([]);
 });
 
-test('Schnelltaste nur mit der Tastatur (Pfeile und WASD) bis zum Ende', async ({ page }) => {
+test('Schnelltaste nur mit der Tastatur (Pfeile und WASD): 12 richtig, dann 3 falsch, Leben weg, Ende', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await oeffnen(page, '/', '?spiel=schnelltaste&standbild&seed=4');
   await page.evaluate(() => localStorage.clear());
@@ -62,19 +63,21 @@ test('Schnelltaste nur mit der Tastatur (Pfeile und WASD) bis zum Ende', async (
     const r = await aufPfeilWarten(page);
     if (r === null) break;
     await schritte(page, 18); // 0,3 s Reaktion
-    await page.keyboard.press(n % 2 ? WASD[r] : TASTEN[r]);
+    const t = n >= 12 ? (r + 1) % 4 : r; // ab dem 13. Pfeil falsche Richtung
+    await page.keyboard.press(n % 2 ? WASD[t] : TASTEN[t]);
     await schritte(page, 2);
     n++;
   }
   await bis(page, (i) => i?.phase === 'ende', 600, 10);
   const i = await lesen(page);
   expect(i.phase).toBe('ende');
-  expect(i.punkte).toBe(30); // alle schnell und richtig
-  expect(i.sterne).toBe(3);
-  expect(i.rundenDauer).toBeGreaterThan(10);
+  expect(i.punkte).toBe(36); // 12 × schnell und richtig
+  expect(i.leben.anzahl).toBe(0);
+  expect(i.sterne).toBe(1);
+  expect(i.rundenDauer).toBeGreaterThan(20);
   expect(i.rundenDauer).toBeLessThan(60);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
-  expect(gespeichert.spiele.schnelltaste.best).toBe(30);
+  expect(gespeichert.spiele.schnelltaste.best).toBe(36);
   // Ende-Tafel: Pfeil nach rechts wählt „Zur Map“, nach links wieder „Nochmal“, Enter startet neu
   await schritte(page, 60);
   await page.keyboard.press('ArrowRight');
@@ -85,7 +88,7 @@ test('Schnelltaste nur mit der Tastatur (Pfeile und WASD) bis zum Ende', async (
   expect(fehler).toEqual([]);
 });
 
-test('Schnelltaste nur mit der Maus: Felder anklicken, Ende, „Nochmal“', async ({ page }) => {
+test('Schnelltaste nur mit der Maus: Felder anklicken, Fehler kosten Leben, Ende, „Nochmal“', async ({ page }) => {
   const fehler = fehlerSammeln(page);
   await page.setViewportSize({ width: 640, height: 360 });
   await oeffnen(page, '/', '?spiel=schnelltaste&standbild&seed=5&leer');
@@ -99,8 +102,8 @@ test('Schnelltaste nur mit der Maus: Felder anklicken, Ende, „Nochmal“', asy
     if (r === null) break;
     await schritte(page, 36); // 0,6 s mit der Maus
     const f = FELDER[r];
-    // ein Pfeil absichtlich falsch: Feld gegenüber
-    const ziel = n === 4 ? FELDER[((r + 2) % 4) as 0 | 1 | 2 | 3] : f;
+    // Pfeil 5 und ab dem 11. absichtlich falsch: Feld gegenüber
+    const ziel = n === 4 || n >= 10 ? FELDER[((r + 2) % 4) as 0 | 1 | 2 | 3] : f;
     await page.mouse.click(ziel.x + ziel.b / 2, ziel.y + ziel.h / 2);
     await schritte(page, 2);
     n++;
@@ -108,7 +111,8 @@ test('Schnelltaste nur mit der Maus: Felder anklicken, Ende, „Nochmal“', asy
   await bis(page, (i) => i?.phase === 'ende', 600, 10);
   const i = await lesen(page);
   expect(i.phase).toBe('ende');
-  expect(i.punkte).toBe(18); // 9 × „gut“ (2 Punkte), einer falsch
+  expect(i.punkte).toBe(18); // 9 × „gut“ (2 Punkte), dann 3 Leben weg
+  expect(i.leben.anzahl).toBe(0);
   await schritte(page, 60);
   await page.mouse.click(240, 290);
   await schritte(page, 50);

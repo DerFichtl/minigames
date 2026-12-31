@@ -1,11 +1,11 @@
 /**
  * Schnelltaste – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Nach einer kurzen, zufälligen Wartezeit erscheint ein Pfeil. Der Spieler drückt so schnell wie möglich
- * die passende Richtung (Pfeiltaste/WASD) oder klickt das Feld in diese Richtung. 10 Pfeile.
+ * die passende Richtung (Pfeiltaste/WASD) oder klickt das Feld in diese Richtung.
+ * Endlos (T-104): die Zeit je Pfeil sinkt stetig bis ZEIT_MIN; falsch, zu spät oder Fehlstart kostet ein Leben.
  */
 import type { Zufall } from '../../kern/zufall';
 
-export const PFEILE = 10;
 /** 0 = oben, 1 = rechts, 2 = unten, 3 = links */
 export type Richtung = 0 | 1 | 2 | 3;
 export const RICHTUNGEN: readonly Richtung[] = [0, 1, 2, 3];
@@ -20,12 +20,21 @@ export const VEKTOR: Record<Richtung, { x: number; y: number }> = {
 export const WARTEN_MIN = 0.7;
 export const WARTEN_MAX = 1.6;
 /** Drücken in den ersten Augenblicken der Wartezeit zählt noch nicht als Fehlstart */
-export const NACHLAUF = 0.15;
+export const NACHLAUF = 0.3;
+/** am Anfang: so lange zählt kein Drücken (bereit machen) */
+export const START_SPERRE = 1.0;
 /** Reaktionszeit-Stufen (s): schnell = 3 Punkte, gut = 2, sonst 1, nach ZEIT_MAX = 0 */
 export const SCHNELL = 0.45;
 export const GUT = 0.75;
+/** Zeit für den ersten Pfeil; je Pfeil ZEIT_MINUS weniger, nie unter ZEIT_MIN */
 export const ZEIT_MAX = 2;
+export const ZEIT_MINUS = 0.045;
+export const ZEIT_MIN = 0.5;
 export const ERGEBNIS_DAUER = 0.6;
+/** nach einem Fehler etwas länger Pause (Leben-Verlust sehen) */
+export const FEHLER_DAUER = 1.4;
+
+export const zeitFuer = (nr: number): number => Math.max(ZEIT_MIN, ZEIT_MAX - ZEIT_MINUS * nr);
 
 export type Art = 'schnell' | 'gut' | 'langsam' | 'falsch' | 'fehlstart' | 'zeit';
 
@@ -38,13 +47,13 @@ export interface Ergebnis {
   gewaehlt: Richtung | null;
 }
 
-export type Phase = 'warten' | 'zeigt' | 'ergebnis' | 'fertig';
+export type Phase = 'warten' | 'zeigt' | 'ergebnis';
 
 export interface Zustand {
   phase: Phase;
   phaseZeit: number;
   wartezeit: number;
-  /** Reihenfolge der Pfeile: jede Richtung mindestens zweimal (der alte Fehler: eine Taste kam nie) */
+  /** Pfeile bisher und der aktuelle (wächst endlos; zufällig, nie dreimal gleich hintereinander) */
   folge: Richtung[];
   nr: number;
   ergebnisse: Ergebnis[];
@@ -53,30 +62,24 @@ export interface Zustand {
 
 export type Ereignis =
   | { art: 'pfeil'; richtung: Richtung; nr: number }
-  | { art: 'ergebnis'; ergebnis: Ergebnis; richtung: Richtung; nr: number }
-  | { art: 'ende'; punkte: number };
+  | { art: 'ergebnis'; ergebnis: Ergebnis; richtung: Richtung; nr: number };
 
 type Zufallsquelle = Pick<Zufall, 'bereich' | 'ganz'>;
 
-/** 10 Pfeile: jede Richtung zweimal, dazu zwei zufällige, gemischt; nie dreimal dieselbe hintereinander */
-export function neueFolge(zufall: Zufallsquelle): Richtung[] {
-  for (;;) {
-    const f: Richtung[] = [...RICHTUNGEN, ...RICHTUNGEN];
-    while (f.length < PFEILE) f.push(zufall.ganz(0, 3) as Richtung);
-    for (let i = f.length - 1; i > 0; i--) {
-      const j = zufall.ganz(0, i);
-      [f[i], f[j]] = [f[j], f[i]];
-    }
-    if (!f.some((r, i) => i >= 2 && r === f[i - 1] && r === f[i - 2])) return f;
-  }
+/** nächster Pfeil: zufällig, nie dreimal dieselbe Richtung hintereinander */
+export function naechsterPfeil(folge: Richtung[], zufall: Zufallsquelle): Richtung {
+  const n = folge.length;
+  let r = zufall.ganz(0, 3) as Richtung;
+  if (n >= 2 && folge[n - 1] === r && folge[n - 2] === r) r = ((r + zufall.ganz(1, 3)) % 4) as Richtung;
+  return r;
 }
 
 export function neuerZustand(zufall: Zufallsquelle): Zustand {
   return {
     phase: 'warten',
     phaseZeit: 0,
-    wartezeit: zufall.bereich(WARTEN_MIN, WARTEN_MAX),
-    folge: neueFolge(zufall),
+    wartezeit: START_SPERRE + zufall.bereich(WARTEN_MIN, WARTEN_MAX),
+    folge: [naechsterPfeil([], zufall)],
     nr: 0,
     ergebnisse: [],
     punkte: 0,
@@ -91,12 +94,12 @@ export function punkteFuer(zeit: number): { art: Art; punkte: number } {
 
 /** aktueller Pfeil (oder null, wenn gerade keiner gilt) */
 export function aktuell(z: Zustand): Richtung | null {
-  return z.nr < PFEILE ? z.folge[z.nr] : null;
+  return z.folge[z.nr] ?? null;
 }
 
 /** Restzeit des gezeigten Pfeils, 0–1 */
 export function restZeit(z: Zustand): number {
-  return z.phase === 'zeigt' ? Math.max(0, 1 - z.phaseZeit / ZEIT_MAX) : 1;
+  return z.phase === 'zeigt' ? Math.max(0, 1 - z.phaseZeit / zeitFuer(z.nr)) : 1;
 }
 
 function wechsel(z: Zustand, p: Phase): void {
@@ -117,11 +120,10 @@ function abschliessen(z: Zustand, e: Ergebnis, ev: Ereignis[]): void {
  */
 export function schritt(z: Zustand, dt: number, wahl: Richtung | null, zufall: Zufallsquelle): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.phaseZeit += dt;
   switch (z.phase) {
     case 'warten':
-      if (wahl !== null && z.phaseZeit > NACHLAUF) {
+      if (wahl !== null && z.phaseZeit > (z.nr === 0 ? START_SPERRE : NACHLAUF)) {
         abschliessen(z, { art: 'fehlstart', zeit: null, punkte: 0, gewaehlt: wahl }, ev);
       } else if (z.phaseZeit >= z.wartezeit) {
         wechsel(z, 'zeigt');
@@ -133,23 +135,22 @@ export function schritt(z: Zustand, dt: number, wahl: Richtung | null, zufall: Z
       if (wahl !== null) {
         if (wahl === z.folge[z.nr]) abschliessen(z, { ...punkteFuer(zeit), zeit, gewaehlt: wahl }, ev);
         else abschliessen(z, { art: 'falsch', zeit, punkte: 0, gewaehlt: wahl }, ev);
-      } else if (zeit >= ZEIT_MAX) {
+      } else if (zeit >= zeitFuer(z.nr)) {
         abschliessen(z, { art: 'zeit', zeit: null, punkte: 0, gewaehlt: null }, ev);
       }
       break;
     }
-    case 'ergebnis':
-      if (z.phaseZeit >= ERGEBNIS_DAUER) {
+    case 'ergebnis': {
+      const letzte = z.ergebnisse[z.ergebnisse.length - 1];
+      const dauer = letzte && letzte.punkte === 0 ? FEHLER_DAUER : ERGEBNIS_DAUER;
+      if (z.phaseZeit >= dauer) {
         z.nr++;
-        if (z.nr >= PFEILE) {
-          wechsel(z, 'fertig');
-          ev.push({ art: 'ende', punkte: z.punkte });
-        } else {
-          z.wartezeit = zufall.bereich(WARTEN_MIN, WARTEN_MAX);
-          wechsel(z, 'warten');
-        }
+        z.folge.push(naechsterPfeil(z.folge, zufall));
+        z.wartezeit = zufall.bereich(WARTEN_MIN, WARTEN_MAX);
+        wechsel(z, 'warten');
       }
       break;
+    }
   }
   return ev;
 }
@@ -163,11 +164,14 @@ export function richtungAus(v: { x: number; y: number }): Richtung | null {
   return null;
 }
 
+/** Fehler: falsch, zu spät oder Fehlstart (kostet ein Leben) */
+export const istFehler = (a: Art): boolean => a === 'falsch' || a === 'zeit' || a === 'fehlstart';
+
 /**
- * Sterne-Schwellen: je Pfeil 3 (bis 0,45 s), 2 (bis 0,75 s) oder 1 Punkt, höchstens 30.
- * 10 = jeder Pfeil richtig, 18 = meist unter 0,75 s, 25 = überwiegend unter 0,45 s.
+ * Sterne-Schwellen: je Pfeil 3 (bis 0,45 s), 2 (bis 0,75 s) oder 1 Punkt, ohne Ende.
+ * 15 = ein paar Pfeile (leicht), 50 = gut eine Minute solide, 90 = schnell über ca. 60–75 s.
  */
-export const STERNE: [number, number, number] = [10, 18, 25];
+export const STERNE: [number, number, number] = [15, 50, 90];
 
 // ——— Felder für die Maus (auch Trefferprüfung, darum hier) ———
 export const MITTE = { x: 320, y: 190 };
