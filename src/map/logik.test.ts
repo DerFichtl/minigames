@@ -3,6 +3,7 @@ import { DT } from '../kern/schleife';
 import { freischalten, neuerStand, rundeAbrechnen, type Stand } from '../kern/speicher';
 import { type Ein, type Ereignis, leer, nachbarInRichtung, neuerZustand, ortBei, orteFuer, ortHier, punktBei, schritt, type Zustand } from './logik';
 import { PLAETZE, PREISE } from './orte';
+import { abstandZumWeg, dekoFuer, INSEL_HALB, INSEL_RAND, UFER, wellenFuer } from './zeichnen';
 
 const ALLE = PREISE.map((p) => p.id);
 const klick = (x: number, y: number): Ein => ({ ...leer(), aktion: true, klick: true, zeiger: { x, y, aktiv: true } });
@@ -23,13 +24,30 @@ describe('Map: Orte und Weg', () => {
     expect(o[0].s).toBe(0);
     expect(o[2].s).toBeGreaterThan(o[1].s);
   });
-  it('alle 14 Orte haben einen Platz, Plätze nicht zu nah, im Bild unter der Leiste', () => {
+  it('alle 14 Orte haben einen Platz, nicht zu nah; Insel samt Uferring ganz im Bild unter der Leiste', () => {
     const o = orteFuer(ALLE);
     expect(o).toHaveLength(14);
+    const rand = INSEL_HALB + INSEL_RAND + UFER;
     for (const a of o) {
-      expect(a.y - 38).toBeGreaterThanOrEqual(50);
-      expect(a.y + 56).toBeLessThanOrEqual(360);
-      for (const b of o) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(80);
+      expect(a.y - rand).toBeGreaterThanOrEqual(52);
+      expect(a.y + rand).toBeLessThanOrEqual(356);
+      expect(a.x - rand).toBeGreaterThanOrEqual(4);
+      expect(a.x + rand).toBeLessThanOrEqual(636);
+      for (const b of o) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(80);
+    }
+  });
+  it('Deko: 4–6 Formen auf der Insel, nie auf Weg oder Ort; Wellen nur im Wasser', () => {
+    for (const n of [14, 11, 6]) {
+      const o = orteFuer(ALLE.slice(0, n));
+      const d = dekoFuer(o);
+      if (n === 14) expect(d.length).toBeGreaterThanOrEqual(4);
+      expect(d.length).toBeLessThanOrEqual(6);
+      for (const x of d) {
+        expect(abstandZumWeg(o, x.x, x.y)).toBeGreaterThanOrEqual(24);
+        expect(abstandZumWeg(o, x.x, x.y)).toBeLessThanOrEqual(INSEL_HALB - 12);
+        for (const p of o) expect(Math.hypot(p.x - x.x, p.y - x.y)).toBeGreaterThanOrEqual(46);
+      }
+      for (const w of wellenFuer(o)) expect(abstandZumWeg(o, w.x, w.y)).toBeGreaterThan(INSEL_HALB + INSEL_RAND + UFER);
     }
   });
   it('Punkt auf dem Weg: Anfang, Mitte, Ende', () => {

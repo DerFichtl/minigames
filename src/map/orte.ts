@@ -24,22 +24,23 @@ export const PREISE: Preis[] = [
 ];
 
 /**
- * Plätze auf der Insel (Bühne 640 × 360, oben 50 px für die Leiste), als Schlange in drei Reihen.
+ * Plätze auf der Insel (Bühne 640 × 360, oben 50 px für die Leiste), als Schlange in drei Reihen;
+ * so gewählt, dass die Insel samt Uferring ganz sichtbar bleibt (Rand 64 px um den Weg).
  * Der n-te sichtbare Ort bekommt den n-ten Platz, damit der Weg auch mit weniger Spielen geschlossen bleibt.
  */
 export const PLAETZE: { x: number; y: number }[] = [
-  { x: 90, y: 100 },
-  { x: 200, y: 90 },
-  { x: 310, y: 100 },
-  { x: 420, y: 90 },
-  { x: 540, y: 100 },
-  { x: 550, y: 210 },
-  { x: 440, y: 200 },
-  { x: 330, y: 210 },
-  { x: 220, y: 200 },
-  { x: 100, y: 210 },
-  { x: 110, y: 300 },
-  { x: 230, y: 300 },
-  { x: 350, y: 300 },
-  { x: 470, y: 300 },
+  { x: 90, y: 120 },
+  { x: 205, y: 120 },
+  { x: 320, y: 120 },
+  { x: 435, y: 120 },
+  { x: 550, y: 120 },
+  { x: 550, y: 200 },
+  { x: 435, y: 200 },
+  { x: 320, y: 200 },
+  { x: 205, y: 200 },
+  { x: 90, y: 200 },
+  { x: 90, y: 280 },
+  { x: 205, y: 280 },
+  { x: 320, y: 280 },
+  { x: 435, y: 280 },
 ];

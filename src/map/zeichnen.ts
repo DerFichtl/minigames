@@ -2,13 +2,17 @@ import type { Grafik } from '../kern/buehne';
 import { easing, type Effekte, klemmen, mischen } from '../kern/effekte';
 import { kasten, kreis, muenze, stern } from '../kern/formen';
 import { tafel, text } from '../kern/huelle';
-import { PALETTE } from '../kern/palette';
+import { farbe, PALETTE } from '../kern/palette';
 import { freischaltbar, levelAus, levelFortschritt, type Stand } from '../kern/speicher';
 import type { MiniSpiel } from '../kern/spiel';
 import { type Ort, punktBei, type Zustand } from './logik';
 
-export const ORT_GROESSE = 30;
-const SYMBOL_SKALA = 0.44;
+export const ORT_GROESSE = 22;
+const SYMBOL_SKALA = 0.375;
+/** halbe Breite der Inselfläche, Rand und Uferring um den Weg */
+export const INSEL_HALB = 46;
+export const INSEL_RAND = 6;
+export const UFER = 12;
 /** Kantenlänge der Silhouetten-Bilder (doppelte Auflösung) */
 const SIL = 128;
 const silhouetten = new Map<string, HTMLCanvasElement | null>();
@@ -89,21 +93,100 @@ export function ansichtSchritt(a: Ansicht, dt: number, zielMuenzen: number): voi
   else a.muenzenAnzeige = zielMuenzen;
 }
 
-/** Insel: breites Band entlang des Weges, erst der Rand („linie“), dann die Fläche („tiefe“) */
+/** Abstand eines Punkts zum Weg (Strecken zwischen den Orten) */
+export function abstandZumWeg(orte: Ort[], x: number, y: number): number {
+  if (!orte.length) return Infinity;
+  let d = Math.hypot(orte[0].x - x, orte[0].y - y);
+  for (let i = 1; i < orte.length; i++) {
+    const a = orte[i - 1];
+    const b = orte[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l = dx * dx + dy * dy || 1;
+    const t = klemmen(((x - a.x) * dx + (y - a.y) * dy) / l, 0, 1);
+    d = Math.min(d, Math.hypot(a.x + dx * t - x, a.y + dy * t - y));
+  }
+  return d;
+}
+
+export interface Deko {
+  art: 'baum' | 'stein';
+  x: number;
+  y: number;
+}
+
+/** 4–6 Deko-Formen auf der Insel: zwischen zwei Orten zur Nachbarreihe hin, nie auf Weg oder Ort */
+export function dekoFuer(orte: Ort[]): Deko[] {
+  const out: Deko[] = [];
+  for (let i = 0; i + 1 < orte.length && out.length < 6; i++) {
+    const a = orte[i];
+    const b = orte[i + 1];
+    if (a.y !== b.y) continue;
+    for (const dy of [30, -30]) {
+      const x = Math.round((a.x + b.x) / 2 / 10) * 10 + (i % 2 ? 10 : -10);
+      const y = a.y + dy;
+      const w = abstandZumWeg(orte, x, y);
+      const frei = orte.every((o) => Math.hypot(o.x - x, o.y - y) >= 46) && out.every((d) => Math.hypot(d.x - x, d.y - y) >= 60);
+      if (w >= 24 && w <= INSEL_HALB - 12 && frei) {
+        out.push({ art: out.length % 3 === 1 ? 'stein' : 'baum', x, y });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Wellenstriche im Wasser: Raster, nur weit genug vom Ufer und im Bild unter der Leiste */
+export function wellenFuer(orte: Ort[]): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (let y = 80; y <= 340; y += 50)
+    for (let x = 40 + ((y / 50) % 2) * 30; x <= 600; x += 90) {
+      if (abstandZumWeg(orte, x, y) >= INSEL_HALB + INSEL_RAND + UFER + 16) out.push({ x, y });
+    }
+  return out.slice(0, 10);
+}
+
+/** Insel: Uferring, Rand („linie“), Fläche („tiefe“) als breite Bänder entlang des Weges */
 function insel(g: Grafik, orte: Ort[]): void {
   if (!orte.length) return;
   g.lineCap = 'round';
   g.lineJoin = 'round';
   for (const [f, b] of [
-    [PALETTE.linie, 136],
-    [PALETTE.tiefe, 120],
+    [farbe('linie', 0.35), INSEL_HALB + INSEL_RAND + UFER],
+    [PALETTE.nacht, INSEL_HALB + INSEL_RAND + 4],
+    [PALETTE.linie, INSEL_HALB + INSEL_RAND],
+    [PALETTE.tiefe, INSEL_HALB],
   ] as const) {
     g.strokeStyle = f;
-    g.lineWidth = b;
+    g.lineWidth = b * 2;
     g.beginPath();
     orte.forEach((o, i) => (i ? g.lineTo(o.x, o.y) : g.moveTo(o.x, o.y)));
     if (orte.length === 1) g.lineTo(orte[0].x + 0.01, orte[0].y);
     g.stroke();
+  }
+}
+
+function wellen(g: Grafik, punkte: { x: number; y: number }[], zeit: number): void {
+  g.strokeStyle = PALETTE.linie;
+  g.lineWidth = 4;
+  g.lineCap = 'round';
+  punkte.forEach((p, i) => {
+    const x = p.x + Math.sin(zeit * 0.6 + i * 1.7) * 8;
+    g.beginPath();
+    g.moveTo(x - 12, p.y);
+    g.quadraticCurveTo(x - 6, p.y - 5, x, p.y);
+    g.quadraticCurveTo(x + 6, p.y + 5, x + 12, p.y);
+    g.stroke();
+  });
+}
+
+function dekoZeichnen(g: Grafik, deko: Deko[]): void {
+  g.fillStyle = PALETTE.linie;
+  for (const d of deko) {
+    if (d.art === 'baum') {
+      kreis(g, d.x - 5, d.y + 2, 8);
+      kreis(g, d.x + 5, d.y - 3, 10);
+    } else kasten(g, d.x - 10, d.y - 6, 20, 12, 6);
   }
 }
 
@@ -142,8 +225,12 @@ export function zeichnen(
   alleFrei: boolean,
 ): void {
   const orte = z.orte;
+  wellen(g, wellenFuer(orte), a.zeit);
   insel(g, orte);
+  dekoZeichnen(g, dekoFuer(orte));
   weg(g, orte);
+  // „Level N“ nur am nächsten gesperrten Ort, weitere zeigen nur das Schloss
+  const naechster = alleFrei ? -1 : orte.findIndex((o) => !stand.frei.includes(o.id));
 
   orte.forEach((o, i) => {
     const frei = alleFrei || stand.frei.includes(o.id);
@@ -158,7 +245,7 @@ export function zeichnen(
     if (frei) rand = PALETTE.hell;
     else if (f === 'ja') {
       const p = 0.5 + 0.5 * Math.sin(a.zeit * 5);
-      fx.leuchten(g, x, y, 54, 'gold', 0.3 + 0.4 * p);
+      fx.leuchten(g, x, y, 44, 'gold', 0.3 + 0.4 * p);
       rand = PALETTE.gold;
     }
     if (l > 0) fx.leuchten(g, x, y, 90, 'gold', Math.min(1, l));
@@ -185,7 +272,13 @@ export function zeichnen(
     }
 
     // darunter: Sterne (offen) oder Preis / Level (gesperrt)
-    const uy = y + r + 18;
+    const uy = y + r + 14;
+    // Fläche hinter der Beschriftung, damit ein Weg nach unten nicht durch die Sterne läuft
+    const wegNachUnten = [orte[i - 1], orte[i + 1]].some((n) => n && n.x === o.x && n.y > o.y);
+    if (wegNachUnten && (frei || f !== 'levelZuNiedrig' || i === naechster)) {
+      g.fillStyle = PALETTE.tiefe;
+      kasten(g, x - 30, uy - 10, 60, 20, 10);
+    }
     if (frei) {
       const st = stand.spiele[o.id]?.sterne ?? 0;
       for (let k = 0; k < 3; k++) {
@@ -194,8 +287,9 @@ export function zeichnen(
       }
     } else {
       schloss(g, x, y, PALETTE.hell);
-      if (f === 'levelZuNiedrig') text(g, `Level ${o.preis.minLevel}`, x, uy, 13, 'spieler');
-      else {
+      if (f === 'levelZuNiedrig') {
+        if (i === naechster) text(g, `Level ${o.preis.minLevel}`, x, uy, 13, 'spieler');
+      } else {
         const genug = f === 'ja';
         const b = String(o.preis.preis).length * 9 + 18;
         muenze(g, x - b / 2 + 7, uy, 7, genug ? PALETTE.gold : PALETTE.linie, PALETTE.tiefe);
@@ -209,7 +303,7 @@ export function zeichnen(
   let naehe = 0;
   for (const o of orte) naehe = Math.max(naehe, 1 - Math.abs(o.s - z.s) / 24);
   naehe = easing.reinRaus(klemmen(naehe, 0, 1));
-  const ring = mischen(6, ORT_GROESSE + 8, naehe) + Math.sin(a.huepf * Math.PI) * 4;
+  const ring = mischen(6, ORT_GROESSE + 6, naehe) + Math.sin(a.huepf * Math.PI) * 4;
   const breite = mischen(12, 4, naehe);
   fx.leuchten(g, p.x, p.y, 40 + naehe * 20, 'spieler', 0.7);
   g.strokeStyle = PALETTE.spieler;
