@@ -14,11 +14,17 @@ export interface Eingabe {
   zeiger: { x: number; y: number; aktiv: boolean };
   /** Aktion kam in diesem Schritt von Maus/Touch (dann gilt zeiger als Ort) */
   klick: boolean;
+  /**
+   * Feld 1–9 eines 3×3-Rasters in Lesereihenfolge (1 = links oben), in diesem Schritt neu gewählt; 0 = keins.
+   * Zifferntasten oben: Taste = Feld. Ziffernblock nach Lage: 7 = links oben, 3 = rechts unten.
+   */
+  ziffer?: number;
 }
 
 export type Befehl =
   | { art: 'aktion' }
   | { art: 'richtung'; x: number; y: number }
+  | { art: 'ziffer'; feld: number }
   | { art: 'pause' }
   | { art: 'stumm' };
 
@@ -46,8 +52,17 @@ export function tasteZuBefehl(code: string): Befehl | null {
       return { art: 'pause' };
     case 'KeyM':
       return { art: 'stumm' };
-    default:
+    default: {
+      const oben = /^Digit([1-9])$/.exec(code);
+      if (oben) return { art: 'ziffer', feld: Number(oben[1]) };
+      const block = /^Numpad([1-9])$/.exec(code);
+      if (block) {
+        const n = Number(block[1]);
+        // Ziffernblock: 7 8 9 oben, 1 2 3 unten → Lesereihenfolge
+        return { art: 'ziffer', feld: (2 - Math.floor((n - 1) / 3)) * 3 + ((n - 1) % 3) + 1 };
+      }
       return null;
+    }
   }
 }
 
@@ -59,6 +74,7 @@ export function leereEingabe(): Eingabe {
     richtungNeu: { x: 0, y: 0 },
     zeiger: { x: 0, y: 0, aktiv: false },
     klick: false,
+    ziffer: 0,
   };
 }
 
@@ -71,6 +87,7 @@ export class EingabeSammler {
   private aktionNeu = false;
   private klickNeu = false;
   private richtungNeu = { x: 0, y: 0 };
+  private zifferNeu = 0;
   private zeigerGedrueckt = false;
   private zeiger = { x: 0, y: 0, aktiv: false };
   pauseGedrueckt = false;
@@ -85,6 +102,7 @@ export class EingabeSammler {
         if (b.art === 'richtung') this.richtungNeu = { x: b.x, y: b.y };
         if (b.art === 'pause') this.pauseGedrueckt = true;
         if (b.art === 'stumm') this.stummGedrueckt = true;
+        if (b.art === 'ziffer') this.zifferNeu = b.feld;
       }
       this.gehalten.add(code);
     } else {
@@ -129,10 +147,12 @@ export class EingabeSammler {
       richtungNeu: this.richtungNeu,
       zeiger: { ...this.zeiger },
       klick: this.klickNeu,
+      ziffer: this.zifferNeu,
     };
     this.aktionNeu = false;
     this.klickNeu = false;
     this.richtungNeu = { x: 0, y: 0 };
+    this.zifferNeu = 0;
     return e;
   }
 }

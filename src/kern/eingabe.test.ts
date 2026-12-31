@@ -25,6 +25,22 @@ describe('Tasten-Abbildung (Konzept 6)', () => {
   });
 });
 
+describe('Zifferntasten (3×3-Felder)', () => {
+  it('oben: Taste = Feld, Ziffernblock nach Lage (7 = links oben)', () => {
+    for (let n = 1; n <= 9; n++) expect(tasteZuBefehl(`Digit${n}`)).toEqual({ art: 'ziffer', feld: n });
+    const block = [7, 8, 9, 4, 5, 6, 1, 2, 3];
+    block.forEach((taste, i) => expect(tasteZuBefehl(`Numpad${taste}`)).toEqual({ art: 'ziffer', feld: i + 1 }));
+    expect(tasteZuBefehl('Digit0')).toBeNull();
+  });
+  it('Ziffer zählt genau einen Schritt', () => {
+    const s = new EingabeSammler();
+    s.taste('Digit4', true);
+    s.taste('Digit4', false);
+    expect(s.lesen().ziffer).toBe(4);
+    expect(s.lesen().ziffer).toBe(0);
+  });
+});
+
 describe('Eingabe-Sammler', () => {
   it('Druck zählt genau einen Schritt, auch wenn vor dem Schritt losgelassen', () => {
     const s = new EingabeSammler();

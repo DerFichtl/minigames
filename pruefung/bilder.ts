@@ -53,6 +53,13 @@ export const PLAENE: Record<string, BildPlan> = {
     moment: (j, v) => sprung(3)(j, v) && (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 9),
     nach: Number(process.env.NACH ?? 5),
   },
+  klickjagd: {
+    alt: 'game5-spiel.png',
+    altName: 'game5',
+    // schneller Treffer ab dem 6. Ziel; kurz nachdem das nächste Ziel aufgetaucht ist (Feld leuchtet noch, Funken)
+    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 6))(j),
+    nach: Number(process.env.NACH ?? 34),
+  },
 };
 
 const wurzel = join(dirname(fileURLToPath(import.meta.url)), '..');
