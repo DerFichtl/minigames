@@ -1,0 +1,28 @@
+{
+  "name": "minigames",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "e2e": "playwright test --trace off",
+    "typen": "tsc",
+    "pruefung": "tsx pruefung/index.ts",
+    "bilder": "tsx pruefung/bilder.ts"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@fontsource/space-grotesk": "^6.0.2",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module"
+}

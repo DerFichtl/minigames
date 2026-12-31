@@ -1,59 +1,14 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
-	<script src="//ajax.googleapis.com/ajax/libs/jquery/1.9.1/jquery.min.js"></script>
-	<link href='//fonts.googleapis.com/css?family=Bangers' rel='stylesheet' type='text/css'>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>Mini Games</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}body{-webkit-tap-highlight-color:transparent;user-select:none}</style>
 </head>
 <body>
-	<style>
-		body { font:22px bangers; }
-		#page { width:1260px; margin:auto; }
-		iframe { opacity:0.2; border:1px solid #eee; width:300px; height:200px; overflow:hidden; margin:5px; }
-		iframe.focus { opacity:1; border:1px solid #333; }
-	</style>
-	<script>
-		$(function(){
-			$(document).keydown(function(evt){
-				evt.preventDefault();
-				evt.stopPropagation();
-			});
-			$('iframe').mouseover(function(){
-				var iframe = $(this)[0];
-				iframe.contentWindow.focus();
-				
-				$('iframe').removeClass('focus');
-				$(this).addClass('focus');
-			})
-		});
-	</script>
-	<div id="page">
-		<iframe src="game0.html"></iframe>
-		<iframe src="game1.html"></iframe>
-		<iframe src="game2.html"></iframe>
-		<iframe src="game3.html"></iframe>
-		<iframe src="game4.html"></iframe>
-		<iframe src="game5.html"></iframe>
-		<iframe src="game6.html"></iframe>
-		<iframe src="game7.html"></iframe>
-		<iframe src="game8.html"></iframe>
-		<iframe src="game9.html"></iframe>
-		<iframe src="game10.html"></iframe>
-		<iframe src="game11.html"></iframe>
-		<iframe src="game12.html"></iframe>
-		<iframe src="game13.html"></iframe>
-		<iframe src="game14.html"></iframe>
-		<iframe src="game15.html"></iframe>
-		<iframe src="game16.html"></iframe>
-
-		<!-- TODO -->
-		<!-- walk the path -->
-		<!-- sort things -->
-		<!-- drag small to big -->
-		<!-- simple slots -->
-		<!-- fast calc -->
-		<!-- the color is -->
-		<!-- memory -->
-		
-	</div>
+<div id="app"></div>
+<script type="module" src="/src/main.ts"></script>
 </body>
 </html>
