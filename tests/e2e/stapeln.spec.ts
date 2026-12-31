@@ -19,7 +19,10 @@ test('Stapeln läuft in Echtzeit: Leertaste startet, Block fällt', async ({ pag
   // Enter, bis ein Block gefallen ist (Drücke während Blende oder Einflug werden verschluckt)
   await bisEsWirkt(
     () => page.keyboard.press('Enter'),
-    async () => ((await info(page))?.fortschritt?.[0] ?? 0) >= 1,
+    async () => {
+      const sp = ((await info(page)) as unknown as { spiel: { gelandet: number; fehl: number } | null } | null)?.spiel;
+      return (sp?.gelandet ?? 0) + (sp?.fehl ?? 0) >= 1;
+    },
   );
   // Pause mit P, weiter mit Leertaste
   await page.keyboard.press('KeyP');
@@ -46,10 +49,11 @@ test('Stapeln mit Tastatur bis zum Rundenende, Speicherstand wird geschrieben', 
     await schritte(page, 30);
     n++;
   }
-  const i = (await info(page)) as unknown as { phase: string; rundenDauer: number; sterne: number };
+  const i = (await info(page)) as unknown as { phase: string; rundenDauer: number; sterne: number; leben: { anzahl: number } };
   expect(i.phase).toBe('ende');
-  expect(i.rundenDauer).toBeGreaterThan(10);
-  expect(i.rundenDauer).toBeLessThan(60);
+  expect(i.leben.anzahl).toBe(0);
+  expect(i.rundenDauer).toBeGreaterThan(5);
+  expect(i.rundenDauer).toBeLessThan(120);
   const gespeichert = await page.evaluate(() => JSON.parse(localStorage.getItem('minigames.v1') ?? 'null'));
   expect(gespeichert.version).toBe(2);
   expect(gespeichert.spiele.stapeln.runden).toBe(1);
@@ -76,9 +80,10 @@ test('Stapeln nur mit der Maus: Start, Würfe, Ende, „Nochmal“', async ({ pa
   // Knopf „Nochmal“ (Bühne 170–310 × 270–310)
   await page.mouse.click(240, 290);
   await schritte(page, 50);
-  const i = await info(page);
-  expect(i?.phase).toBe('spiel');
-  expect(i?.fortschritt?.[0]).toBe(0);
+  const i = (await info(page)) as unknown as { phase: string; punkte: number; leben: { anzahl: number } };
+  expect(i.phase).toBe('spiel');
+  expect(i.punkte).toBe(0);
+  expect(i.leben.anzahl).toBe(3);
   expect(fehler).toEqual([]);
 });
 

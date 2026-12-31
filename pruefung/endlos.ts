@@ -4,7 +4,6 @@
  * Ist die Liste leer, kann die Datei weg.
  */
 export const NOCH_ALT = new Set<string>([
-  'stapeln',
   'stopp',
   'fangmich',
   'klickjagd',

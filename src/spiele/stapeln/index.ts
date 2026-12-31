@@ -1,6 +1,6 @@
 import type { MiniSpiel, Runde } from '../../kern/spiel';
 import { DT } from '../../kern/schleife';
-import { BLOCK_H, BLOECKE, MUENZEN, neuerZustand, schritt, STERNE, vorhersage, WAGEN_MAX, WAGEN_MIN } from './logik';
+import { BLOCK_H, MUENZEN, neuerZustand, schritt, STERNE, vorhersage, WAGEN_MAX, WAGEN_MIN } from './logik';
 import { ansichtSchritt, neueAnsicht, symbol, zeichnen } from './zeichnen';
 
 export const stapeln: MiniSpiel = {
@@ -21,8 +21,11 @@ export const stapeln: MiniSpiel = {
     return {
       schritt(dt, e) {
         const ev = schritt(z, dt, e.aktion);
-        ansichtSchritt(a, dt);
-        for (const x of ev) {
+        ansichtSchritt(a, z, dt);
+        // Ereignisse kommen in Welt-Koordinaten; Effekte zeichnet die Hülle auf dem Bildschirm
+        const k0 = a.kamera;
+        for (const x0 of ev) {
+          const x = 'y' in x0 ? { ...x0, y: x0.y + k0 } : x0;
           switch (x.art) {
             case 'abwurf':
               a.greifer.stoss(8);
@@ -50,16 +53,10 @@ export const stapeln: MiniSpiel = {
               break;
             }
             case 'fehlwurf':
-              k.zuschauer?.aergern();
+              // Block zerplatzt; Leben, Ton, Wackeln und Zuschauer macht die Hülle
               fx.splitter(x.x, x.y - 4, 'gefahr', { anzahl: 16, tempo: 260 });
               fx.funken(x.x, x.y - 4, 'gefahr', { anzahl: 8 });
-              fx.welle(x.x, x.y - 4, 'gefahr', 50, 0.35);
-              fx.wackler(2);
-              k.ton.spielen('fehler');
-              break;
-            case 'ende':
-              if (z.gelandet === BLOECKE) fx.konfetti(z.wagenX, 160, ['gold', 'spieler', 'gut', 'hell']);
-              k.ende({ punkte: x.punkte });
+              k.leben.verlieren(x.x, x.y - 4);
               break;
             case 'neu':
               demoZiel = k.zufall.bereich(-9, 9);
@@ -70,11 +67,16 @@ export const stapeln: MiniSpiel = {
       zeichnen(g) {
         zeichnen(g, z, a, fx);
       },
+      info() {
+        return { gelandet: z.gelandet, perfekt: z.perfekt, fehl: z.fehl, phase: z.phase, kamera: a.kamera, hoehe: z.stapel.length };
+      },
       anzeige() {
-        return { punkte: z.punkte, fortschritt: [z.geworfen, BLOECKE] };
+        return { punkte: z.punkte };
       },
       demo() {
         const v = vorhersage(z, DT);
+        // nach 35 Landungen wird der Demo-Spieler müde und verfehlt (damit die Runde endet)
+        if (z.gelandet >= 35) return v?.art === 'fehlwurf';
         if (!v || v.art !== 'landung') return false;
         // guter, aber nicht perfekter Spieler: drückt, wenn die Landung nahe am gewählten Ziel liegt
         return Math.abs(v.abstand - demoZiel) < 3;

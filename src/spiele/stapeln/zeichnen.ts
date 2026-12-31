@@ -8,6 +8,7 @@ import {
   BODEN_Y,
   HAKEN_X,
   haengendY,
+  kameraZiel,
   restWarten,
   WAGEN_B,
   WAGEN_Y,
@@ -21,13 +22,17 @@ export interface Ansicht {
   /** Index des zuletzt gelandeten Blocks (federt stärker) */
   zuletzt: number;
   greifer: Feder;
+  /** Kamera folgt dem Stapel nach oben (Welt wird um so viel nach unten verschoben) */
+  kamera: number;
 }
 
 export function neueAnsicht(): Ansicht {
-  return { stapelFeder: new Feder(0, 300, 14), blockFeder: new Feder(0, 360, 12), zuletzt: -1, greifer: new Feder(0, 400, 20) };
+  return { stapelFeder: new Feder(0, 300, 14), blockFeder: new Feder(0, 360, 12), zuletzt: -1, greifer: new Feder(0, 400, 20), kamera: 0 };
 }
 
-export function ansichtSchritt(a: Ansicht, dt: number): void {
+export function ansichtSchritt(a: Ansicht, z: Zustand, dt: number): void {
+  // weich hinterher, aber nie, während ein Block fällt (sonst springt die Welt unter ihm weg)
+  if (z.phase !== 'faellt') a.kamera += (kameraZiel(z) - a.kamera) * (1 - Math.pow(0.002, dt));
   a.stapelFeder.schritt(dt);
   a.blockFeder.schritt(dt);
   a.greifer.schritt(dt);
@@ -42,20 +47,31 @@ function block(g: Grafik, x: number, y: number, f: keyof typeof PALETTE, sx = 1,
 }
 
 export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
-  // Boden
+  const kam = a.kamera;
+  // Kran oben: Schiene fest am Bildrand
+  g.fillStyle = PALETTE.linie;
+  g.fillRect(-40, 0, 720, 8);
+  g.save();
+  // ab hier Welt-Koordinaten (Kamera fährt mit dem Stapel nach oben)
+  g.translate(0, kam);
+  // Boden (verschwindet unten, wenn der Stapel wächst)
   g.fillStyle = PALETTE.tiefe;
   g.fillRect(-40, BODEN_Y, 720, 80);
   g.fillStyle = PALETTE.linie;
   g.fillRect(-40, BODEN_Y, 720, 4);
+  // Höhenmarken am Rand alle 10 Blöcke (zeigen, dass es nach oben geht)
+  for (let n = 10; n * BLOCK_H < kam + 400; n += 10) {
+    g.fillStyle = PALETTE.linie;
+    kasten(g, 8, WAGEN_Y - n * BLOCK_H - 2, 24, 4, 2);
+    kasten(g, 608, WAGEN_Y - n * BLOCK_H - 2, 24, 4, 2);
+  }
 
-  // Kran oben: Schiene und Seil
   g.fillStyle = PALETTE.linie;
-  g.fillRect(-40, 0, 720, 8);
   const hy = haengendY(z);
   const zeigtBlock = z.phase === 'haengt' || z.phase === 'erscheint';
   // Greifer: Kopf am Seil, zwei Backen halten den Block seitlich und öffnen sich beim Abwurf
   const kopf = hy - 12;
-  g.fillRect(HAKEN_X - 2, 8, 4, Math.max(0, kopf - 8));
+  g.fillRect(HAKEN_X - 2, 8 - kam, 4, Math.max(0, kopf - 8 + kam));
   kasten(g, HAKEN_X - 28, kopf, 56, 8, 4);
   const auf = zeigtBlock ? 0 : 4 + a.greifer.wert * 3;
   kasten(g, HAKEN_X - 28 - auf, kopf + 4, 8, 20, 4);
@@ -66,7 +82,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
   if (z.phase === 'haengt' && rest < 0.45) {
     const b = Math.max(4, 120 * (rest / 0.45));
     g.fillStyle = rest < 0.22 ? PALETTE.gefahr : PALETTE.hell;
-    kasten(g, HAKEN_X - b / 2, 12, b, 4, 2);
+    kasten(g, HAKEN_X - b / 2, 12 - kam, b, 4, 2);
   }
 
   // Wagen mit Stapel (federt beim Aufprall)
@@ -110,6 +126,7 @@ export function zeichnen(g: Grafik, z: Zustand, a: Ansicht, fx: Effekte): void {
     const streck = z.fall ? Math.min(0.18, z.fall.vy / 5000) : 0;
     block(g, px, py, 'spieler', 1 - streck * 0.6, 1 + streck);
   }
+  g.restore();
 }
 
 /** Symbol für Titel-Tafel und Map: Wagen mit zwei Blöcken, darüber der fallende Spielerblock (etwa 80 × 80) */

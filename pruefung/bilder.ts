@@ -29,7 +29,8 @@ export const PLAENE: Record<string, BildPlan> = {
   stapeln: {
     alt: 'game10-spiel.png',
     altName: 'game10',
-    moment: (j, v) => sprung(2)(j, v) && ab(Number(process.env.AUFPRALL ?? 5))(j),
+    // perfekte Landung (+2), wenn der Stapel schon hoch ist und die Kamera mitgefahren ist
+    moment: (j, v) => sprung(2)(j, v) && (j?.punkte ?? 0) >= Number(process.env.AB_PUNKTE ?? 24),
     nach: Number(process.env.NACH ?? 4),
   },
   stopp: {

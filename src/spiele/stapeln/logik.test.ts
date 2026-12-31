@@ -3,9 +3,13 @@ import { DT } from '../../kern/schleife';
 import { sterneFuer } from '../../kern/speicher';
 import {
   BLOCK_H,
-  BLOECKE,
   type Ereignis,
   HAKEN_X,
+  HAKEN_Y,
+  haken,
+  kameraZiel,
+  oberkante,
+  TEMPO_MAX,
   neuerZustand,
   PERFEKT,
   schritt,
@@ -105,17 +109,27 @@ describe('Stapeln: Regeln', () => {
     expect(selbst).toBe(true);
   });
 
-  it('Rundenende nach 10 Blöcken mit Punkten, danach passiert nichts mehr', () => {
+  it('endlos: 30 Blöcke, der Kran fährt mit dem Stapel nach oben, Tempo hat eine Obergrenze', () => {
     const z = neuerZustand(300, -1);
-    const alle: Ereignis[] = [];
-    for (let i = 0; i < BLOECKE; i++) alle.push(...werfen(z, i % 3 === 0 ? verfehlt : landet(i % 2 === 0)));
-    const ende = alle.filter((e) => e.art === 'ende');
-    expect(ende).toHaveLength(1);
-    expect(z.phase).toBe('fertig');
-    expect(z.geworfen).toBe(BLOECKE);
-    expect(ende[0]).toEqual({ art: 'ende', punkte: z.punkte });
-    expect(z.gelandet + z.fehl).toBe(BLOECKE);
-    expect(schritt(z, DT, true)).toEqual([]);
+    for (let i = 0; i < 30; i++) werfen(z, landet(i % 2 === 0));
+    expect(z.gelandet).toBe(30);
+    // nicht jeder Block landet oben auf dem Turm (auch neben ihm auf dem Wagen), aber er wächst deutlich
+    expect(oberkante(z)).toBeLessThanOrEqual(WAGEN_Y - 10 * BLOCK_H);
+    expect(haken(z)).toBe(oberkante(z) - (WAGEN_Y - HAKEN_Y));
+    expect(kameraZiel(z)).toBe(WAGEN_Y - oberkante(z));
+    expect(z.tempo).toBeLessThanOrEqual(TEMPO_MAX);
+    // nächster Block fällt vom mitgefahrenen Haken
+    bisHaengt(z);
+    schritt(z, DT, true);
+    expect(z.fall!.y).toBeLessThan(0);
+  });
+
+  it('hoher Stapel: daneben zerplatzt am unteren Bildrand (nicht erst am fernen Boden)', () => {
+    const z = neuerZustand(300, -1);
+    for (let i = 0; i < 20; i++) werfen(z, landet(true));
+    const ev = werfen(z, verfehlt).find((e) => e.art === 'fehlwurf') as Extract<Ereignis, { art: 'fehlwurf' }>;
+    expect(ev).toBeTruthy();
+    expect(ev.y - haken(z)).toBeLessThanOrEqual(281);
   });
 
   it('Block hängt immer über der Mitte', () => {
@@ -127,19 +141,15 @@ describe('Stapeln: Regeln', () => {
 });
 
 describe('Stapeln: Sterne', () => {
-  it('Schwellen 5 / 10 / 14', () => {
-    expect(STERNE).toEqual([5, 10, 14]);
+  it('Schwellen 5 / 20 / 45', () => {
+    expect(STERNE).toEqual([5, 20, 45]);
     expect(sterneFuer(4, STERNE)).toBe(0);
     expect(sterneFuer(5, STERNE)).toBe(1);
-    // alle 10 gelandet, keiner perfekt = 2 Sterne
-    expect(sterneFuer(10, STERNE)).toBe(2);
-    // 3 Sterne braucht alle Landungen und 4 perfekte (oder mehr perfekte bei Fehlern)
-    expect(sterneFuer(14, STERNE)).toBe(3);
   });
-  it('perfekte Runde = 20 Punkte = 3 Sterne', () => {
+  it('guter Spieler (jede 2. perfekt) hat nach 30 Blöcken 3 Sterne', () => {
     const z = neuerZustand(250, 1);
-    for (let i = 0; i < BLOECKE; i++) werfen(z, landet(true));
-    expect(z.punkte).toBe(20);
+    for (let i = 0; i < 30; i++) werfen(z, landet(i % 2 === 0));
+    expect(z.punkte).toBe(45);
     expect(sterneFuer(z.punkte, STERNE)).toBe(3);
   });
 });

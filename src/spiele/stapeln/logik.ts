@@ -2,9 +2,10 @@
  * Stapeln – reine Spielregeln, ohne Zeichnen (testbar mit Vitest).
  * Ein Wagen fährt unten hin und her, oben hängt ein Block. Aktion lässt ihn fallen.
  * Landet er auf dem Wagen oder dem Stapel, fährt er mit; sonst zerplatzt er.
+ * Endlos (T-104): der Stapel wächst ohne Ende, der Kran (und die Kamera) fahren mit nach oben,
+ * der Wagen wird schneller. Ein Fehlwurf kostet ein Leben (meldet „fehlwurf“, k.leben zieht ab).
  */
 
-export const BLOECKE = 10;
 /** perfekte Landungen bringen je eine Münze, höchstens so viele je Runde */
 export const MUENZEN = 6;
 export const BLOCK_B = 40;
@@ -21,13 +22,20 @@ export const HAKEN_X = 320;
 export const HAKEN_Y = 40;
 export const SCHWERKRAFT = 1600;
 export const TEMPO_START = 150;
-export const TEMPO_PLUS = 14;
+export const TEMPO_PLUS = 10;
+export const TEMPO_MAX = 440;
+/** Abstand Haken – Stapeloberkante (wie am Anfang: Wagen 280, Haken 40) */
+export const KRAN_ABSTAND = WAGEN_Y - HAKEN_Y;
+/** so weit unter dem Haken ist der untere Bildrand für einen fallenden Block (dort zerplatzt er) */
+export const SICHT = BODEN_Y - HAKEN_Y;
 /** Abstand von der Mitte der Auflage, der noch „perfekt“ zählt */
 export const PERFEKT = 6;
-/** nach so langer Wartezeit fällt der Block von selbst (Runde bleibt unter 60 s) */
+/** nach so langer Wartezeit fällt der Block von selbst (sonst stünde die Runde) */
 export const WARTEN_MAX = 4.5;
 export const ERSCHEINEN = 0.35;
 export const NACH_WURF = 0.35;
+/** nach einem Fehlwurf länger warten (Leben-Verlust sehen) */
+export const NACH_FEHLWURF = 1.1;
 
 export interface Block {
   /** Mitte relativ zur Wagenmitte */
@@ -37,7 +45,7 @@ export interface Block {
   perfekt: boolean;
 }
 
-export type Phase = 'erscheint' | 'haengt' | 'faellt' | 'wartet' | 'fertig';
+export type Phase = 'erscheint' | 'haengt' | 'faellt' | 'wartet';
 
 export interface Zustand {
   phase: Phase;
@@ -45,22 +53,23 @@ export interface Zustand {
   wagenX: number;
   richtung: 1 | -1;
   tempo: number;
-  /** fallender Block: Mitte x, Oberkante y */
-  fall: { x: number; y: number; vy: number } | null;
+  /** fallender Block: Mitte x, Oberkante y; unter `boden` zerplatzt er */
+  fall: { x: number; y: number; vy: number; boden: number } | null;
   stapel: Block[];
   geworfen: number;
   gelandet: number;
   perfekt: number;
   fehl: number;
   punkte: number;
+  /** letzter Wurf war ein Fehlwurf */
+  letzterFehl: boolean;
 }
 
 export type Ereignis =
   | { art: 'abwurf'; selbst: boolean }
   | { art: 'landung'; x: number; y: number; perfekt: boolean; auf: 'wagen' | 'block'; abstand: number }
   | { art: 'fehlwurf'; x: number; y: number; grund: 'boden' | 'kante' | 'seite' }
-  | { art: 'neu' }
-  | { art: 'ende'; punkte: number };
+  | { art: 'neu' };
 
 export function neuerZustand(startX = 200, richtung: 1 | -1 = 1): Zustand {
   return {
@@ -76,16 +85,35 @@ export function neuerZustand(startX = 200, richtung: 1 | -1 = 1): Zustand {
     perfekt: 0,
     fehl: 0,
     punkte: 0,
+    letzterFehl: false,
   };
 }
 
-/** Oberkante des hängenden Blocks (mit Einflug-Animation beim Erscheinen) */
+/** Oberkante des Stapels (oder des Wagens) in Welt-Koordinaten */
+export function oberkante(z: Zustand): number {
+  let y = WAGEN_Y;
+  for (const b of z.stapel) y = Math.min(y, b.y);
+  return y;
+}
+
+/** Haken-Höhe in Welt-Koordinaten: fährt mit dem Stapel nach oben (am Anfang HAKEN_Y) */
+export function haken(z: Zustand): number {
+  return oberkante(z) - KRAN_ABSTAND;
+}
+
+/** Kamera: so weit ist die Welt nach unten verschoben, damit der Haken oben bleibt */
+export function kameraZiel(z: Zustand): number {
+  return HAKEN_Y - haken(z);
+}
+
+/** Oberkante des hängenden Blocks (mit Einflug-Animation beim Erscheinen), Welt-Koordinaten */
 export function haengendY(z: Zustand): number {
+  const h = haken(z);
   if (z.phase === 'erscheint') {
     const t = Math.min(1, z.phaseZeit / ERSCHEINEN);
-    return HAKEN_Y - 60 * Math.pow(1 - t, 3);
+    return h - 60 * Math.pow(1 - t, 3);
   }
-  return HAKEN_Y;
+  return h;
 }
 
 /** Wie lange der Block noch hängt, bevor er von selbst fällt (0–1, 1 = voll) */
@@ -111,21 +139,15 @@ function wechsel(z: Zustand, p: Phase): void {
   z.phaseZeit = 0;
 }
 
-function aufgeloest(z: Zustand, ev: Ereignis[]): void {
+function aufgeloest(z: Zustand): void {
   z.fall = null;
   z.geworfen++;
-  if (z.geworfen >= BLOECKE) {
-    wechsel(z, 'fertig');
-    ev.push({ art: 'ende', punkte: z.punkte });
-  } else {
-    wechsel(z, 'wartet');
-  }
+  wechsel(z, 'wartet');
 }
 
 /** Ein fester Schritt. `aktion` = in diesem Schritt gedrückt. Gibt die Ereignisse zurück (für Effekte und Ton). */
 export function schritt(z: Zustand, dt: number, aktion: boolean): Ereignis[] {
   const ev: Ereignis[] = [];
-  if (z.phase === 'fertig') return ev;
   z.phaseZeit += dt;
 
   // Wagen fährt hin und her
@@ -145,8 +167,9 @@ export function schritt(z: Zustand, dt: number, aktion: boolean): Ereignis[] {
     case 'haengt': {
       const selbst = z.phaseZeit >= WARTEN_MAX;
       if (aktion || selbst) {
-        z.fall = { x: HAKEN_X, y: HAKEN_Y, vy: 0 };
-        z.tempo = TEMPO_START + TEMPO_PLUS * (z.geworfen + 1);
+        const h = haken(z);
+        z.fall = { x: HAKEN_X, y: h, vy: 0, boden: Math.min(BODEN_Y, h + SICHT) };
+        z.tempo = Math.min(TEMPO_MAX, TEMPO_START + TEMPO_PLUS * (z.geworfen + 1));
         wechsel(z, 'faellt');
         ev.push({ art: 'abwurf', selbst: !aktion });
       }
@@ -163,8 +186,9 @@ export function schritt(z: Zustand, dt: number, aktion: boolean): Ereignis[] {
         const sx = z.wagenX + s.dx;
         if (Math.abs(sx - f.x) < BLOCK_B - 0.01 && s.y < unten - 0.01 && s.y + BLOCK_H > f.y + 0.01 && s.y < untenVorher - 0.01) {
           z.fehl++;
+          z.letzterFehl = true;
           ev.push({ art: 'fehlwurf', x: f.x, y: f.y + BLOCK_H / 2, grund: 'seite' });
-          aufgeloest(z, ev);
+          aufgeloest(z);
           return ev;
         }
       }
@@ -181,6 +205,7 @@ export function schritt(z: Zustand, dt: number, aktion: boolean): Ereignis[] {
           const perfekt = abstand <= PERFEKT;
           z.stapel.push({ dx: f.x - z.wagenX, y: treffer.y - BLOCK_H, perfekt });
           z.gelandet++;
+          z.letzterFehl = false;
           z.punkte += 1;
           if (perfekt) {
             z.perfekt++;
@@ -189,18 +214,20 @@ export function schritt(z: Zustand, dt: number, aktion: boolean): Ereignis[] {
           ev.push({ art: 'landung', x: f.x, y: treffer.y, perfekt, auf: treffer.auf, abstand: f.x - treffer.x });
         } else {
           z.fehl++;
+          z.letzterFehl = true;
           ev.push({ art: 'fehlwurf', x: f.x, y: treffer.y, grund: 'kante' });
         }
-        aufgeloest(z, ev);
-      } else if (unten >= BODEN_Y) {
+        aufgeloest(z);
+      } else if (unten >= f.boden) {
         z.fehl++;
-        ev.push({ art: 'fehlwurf', x: f.x, y: BODEN_Y, grund: 'boden' });
-        aufgeloest(z, ev);
+          z.letzterFehl = true;
+        ev.push({ art: 'fehlwurf', x: f.x, y: f.boden, grund: 'boden' });
+        aufgeloest(z);
       }
       break;
     }
     case 'wartet':
-      if (z.phaseZeit >= NACH_WURF) {
+      if (z.phaseZeit >= (z.letzterFehl ? NACH_FEHLWURF : NACH_WURF)) {
         wechsel(z, 'erscheint');
         ev.push({ art: 'neu' });
       }
@@ -222,5 +249,8 @@ export function vorhersage(z: Zustand, dt: number): Ereignis | null {
   return null;
 }
 
-/** Sterne-Schwellen: 5 / 10 / 14 Punkte (1 Punkt je Landung, +1 bei „perfekt“, höchstens 20). */
-export const STERNE: [number, number, number] = [5, 10, 14];
+/**
+ * Sterne-Schwellen (1 Punkt je Landung, +1 bei „perfekt“, ohne Ende): 5 (leicht), 20, 45
+ * (guter Spieler mit vielen perfekten Landungen nach ca. 60–90 s).
+ */
+export const STERNE: [number, number, number] = [5, 20, 45];
